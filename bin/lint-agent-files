@@ -18,6 +18,9 @@ Checks:
       (description must be a single-line scalar — this repo's convention
       throughout; a YAML block scalar spanning multiple lines is not parsed
       and will read as an empty description)
+    - no reference to its own directory through ${CLAUDE_CONFIG_DIR:-...};
+      ${CLAUDE_SKILL_DIR} is substituted with the real path, while the
+      fallback form leaves the model to guess it
   Agents (agents/*.md):
     - frontmatter present, between '---' markers
     - `name` field present
@@ -181,6 +184,15 @@ def check_skill(path: Path, root: Path) -> list[str]:
         errors.append(
             f"{rel}: description should include a 'Use when...' trigger phrase"
         )
+
+    own_dir_ref = f"/skills/{path.parent.name}/"
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if own_dir_ref in line and CLAUDE_CONFIG_DIR_FALLBACK_RE.search(line):
+            errors.append(
+                f"{rel}:{line_no}: refers to its own skill directory through"
+                " CLAUDE_CONFIG_DIR — use ${CLAUDE_SKILL_DIR}/..., which Claude"
+                " Code resolves to the real path"
+            )
 
     return errors
 

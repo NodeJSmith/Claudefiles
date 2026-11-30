@@ -39,6 +39,9 @@ each new piece of state or behavior lives: files at build altitude, concepts and
 |---|---|---|---|
 | <criterion> | | | |
 | <criterion> | | | |
+| What peers do | | | |
+
+[Keep the What peers do row unless the peer check was skipped because there's nothing to compare against or the change is mechanical.]
 
 **Recommendation:** A, because [reason tied to the deciding factor].
 **Pick B instead if** [condition]. **Pick C instead if** [condition].

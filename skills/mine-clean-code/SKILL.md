@@ -12,7 +12,7 @@ Done looks like: one report organized by checker, each finding with its proposed
 
 ## Context
 
-- Issue tracker: !`printenv ISSUE_TRACKER`
+- Issue tracker: !`printenv ISSUE_TRACKER || echo "unset (GitHub)"`
 
 ## Arguments
 

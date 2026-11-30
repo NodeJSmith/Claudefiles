@@ -33,7 +33,7 @@ DO use Read, Grep, Glob, `git log`/`git diff`. Use WebSearch to cite canonical p
 
 Every finding gets: **severity** (CRITICAL / HIGH / MEDIUM / TENSION), **type** (Structural / Approach-now / Approach-later / Fragility / Gap), **design-level** (Yes / No), **likelihood** (routine / plausible / rare), **classification** (Auto-apply / User-directed).
 
-See `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-challenge/findings-protocol.md` for classification criteria, visibility/disposition fields, and the inline resolution flow.
+See `${CLAUDE_SKILL_DIR}/findings-protocol.md` for classification criteria, visibility/disposition fields, and the inline resolution flow.
 
 ## Phase 1: Triage
 
@@ -134,9 +134,9 @@ AskUserQuestion:
 
 ### Read selected persona files
 
-For each persona filename from triage, resolve to the full path by searching `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-challenge/personas/generic/` then `personas/specialist/`. Verify each file has `name` and `type` in frontmatter and a non-empty body. Record validation issues to `<tmpdir>/validation-warnings.md` and exclude invalid files.
+For each persona filename from triage, resolve to the full path by searching `${CLAUDE_SKILL_DIR}/personas/generic/` then `personas/specialist/`. Verify each file has `name` and `type` in frontmatter and a non-empty body. Record validation issues to `<tmpdir>/validation-warnings.md` and exclude invalid files.
 
-If the generic persona directory is missing or empty, stop with: "Cannot launch critics — persona files not found at `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-challenge/personas/generic/`. Run `uv run install.py`."
+If the generic persona directory is missing or empty, stop with: "Cannot launch critics — persona files not found at `${CLAUDE_SKILL_DIR}/personas/generic/`. Run `uv run install.py`."
 
 ### Dispatch critics in parallel
 
@@ -173,7 +173,7 @@ The synthesis subagent receives:
 - Target type
 - Output path: `<tmpdir>/challenge-results.md`
 - Contents of `<tmpdir>/validation-warnings.md` if it exists
-- The instruction: "Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-challenge/synthesis-procedure.md` and follow it exactly."
+- The instruction: "Read `${CLAUDE_SKILL_DIR}/synthesis-procedure.md` and follow it exactly."
 
 Pass the procedure by path, not by restating it — a summary of the procedure can silently drop or soften steps.
 
@@ -189,7 +189,7 @@ Read the findings file. Announce: "Specialists selected: [names from triage]" an
 
 **If standalone mode** (direct user invocation, mine-grill, mine-sketch via challenge-gate.md, or any caller not passing --mode=passthrough):
 
-Read and follow the Inline Resolution Flow in `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-challenge/findings-protocol.md` exactly. After all findings are processed, report: "Applied N findings. K accepted as known limitations. M skipped. L flagged as likely invalid." List critic report paths and findings file path.
+Read and follow the Inline Resolution Flow in `${CLAUDE_SKILL_DIR}/findings-protocol.md` exactly. After all findings are processed, report: "Applied N findings. K accepted as known limitations. M skipped. L flagged as likely invalid." List critic report paths and findings file path.
 
 ## Principles
 
