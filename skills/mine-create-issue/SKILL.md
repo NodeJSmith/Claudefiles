@@ -27,6 +27,6 @@ Launch one subagent (`subagent_type: standard-worker`):
 > **Type:** <classified type>
 > **Description:** <user's description + any follow-up answers>
 >
-> Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-create-issue/worker.md` for the complete workflow. Do NOT use the Skill tool — the instructions are in worker.md, not a skill.
+> Read `${CLAUDE_SKILL_DIR}/worker.md` for the complete workflow. Do NOT use the Skill tool — the instructions are in worker.md, not a skill.
 
 The subagent's final message ends with the issue URL on its own line (notes may precede it), or is an `ERROR:` line if something blocked it. Report the result to the user. If the error says no tools are available for the configured tracker, ask the user how to proceed rather than retrying or choosing another tracker yourself; the tooling for that tracker may live in another repo on this machine.

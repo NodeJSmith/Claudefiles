@@ -193,6 +193,15 @@
             "timeout": 5000
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 5000,
+            "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/config-dir-context.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'"
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -236,6 +245,17 @@
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/claude-status-writer\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
             "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 5000,
+            "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/config-dir-context.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'"
           }
         ]
       }

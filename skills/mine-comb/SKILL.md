@@ -26,7 +26,7 @@ The agent returns a `## Summary` line and grouped findings (format in `${CLAUDE_
 
 ## Comb gate
 
-Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-comb/comb-gate.md` and apply it with:
+Read `${CLAUDE_SKILL_DIR}/comb-gate.md` and apply it with:
 
 - **`<header>`**: `Comb`
 - **`minor_blocks`**: `true`. The user invoked this to get what the comb finds, so minor findings get fixed too.

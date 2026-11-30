@@ -133,7 +133,7 @@ It prints the new directory's path; record it as `<feature_dir>`. When the reque
 
 ## Phase 2: Draft the Ledger
 
-Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-sketch/design-template.md` and `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/presenting-decisions.md`. Write `<feature_dir>/design.md` from the template, following both.
+Read `${CLAUDE_SKILL_DIR}/design-template.md` and `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/presenting-decisions.md`. Write `<feature_dir>/design.md` from the template, following both.
 
 - **Write the posture first.** Record the confirmed posture in `## Posture`. A case a stance settles follows that stance and is not a decision, even one you would otherwise have asked about. A retry policy under "loud failure" is one example, and a deprecation path under "break freely" is another. The ledger's value is the decisions the user wants a say in, not an exhaustive enumeration.
 - **Find every decision the posture leaves open.** Walk the change from entry point to tests and list each place where more than one reasonable answer exists and the answer changes the code: behavior at edge cases, error and retry handling, what gets exposed or logged, compatibility, naming that callers will see. None is resolved silently. When unsure whether a case is covered, ask whether the user would be surprised to see it settled by the posture. If yes, it's a decision. Every structural gap from the fit check is a decision.
@@ -204,7 +204,7 @@ Agent:
   subagent_type: fine-toothed-comb
   prompt: |
     Read this decision ledger: <feature_dir>/design.md
-    Its format and content rules: ${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-sketch/design-template.md
+    Its format and content rules: ${CLAUDE_SKILL_DIR}/design-template.md
 
     Go over it with a fine-toothed comb. Check:
     - Decisions, assumptions, and the summary are consistent: no contradictions, no decision restated elsewhere
@@ -317,7 +317,7 @@ Implement the change with its tests and docs. The ledger is the spec:
 - Tests pin the behavior each decision specifies. The ledger says what to pin; choosing how is yours.
 - When the ledger doesn't settle something, make the call and record it under `**Calls made during the build:**` as `- <the call>: <one line of why>`. The ship-time challenge checks each one against the code. A call that contradicts a ratified decision isn't a build-time call: stop and ask the user whether to reopen the decision.
 
-When you decide not to fix a real finding (from the pre-commit reviewers here, or the ship-time challenge in Step 3), follow `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-sketch/known-issues.md`:
+When you decide not to fix a real finding (from the pre-commit reviewers here, or the ship-time challenge in Step 3), follow `${CLAUDE_SKILL_DIR}/known-issues.md`:
 
 - If you are deferring it on your own (the user never saw it, as with a pre-commit reviewer finding), check its Severity Gate first.
 - Then record the finding if it qualifies.

@@ -449,3 +449,32 @@ def test_nested_script_dir_not_scanned_twice(tmp_path: Path) -> None:
     scripts = module["iter_shell_scripts"](root)
 
     assert scripts == [path]
+
+
+def test_skill_self_reference_through_config_dir_flagged(tmp_path: Path) -> None:
+    path = _write_skill(tmp_path, "self-ref", "self-ref", '"Use when testing."')
+    path.write_text(
+        path.read_text()
+        + "Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/self-ref/worker.md`.\n"
+    )
+
+    module = _load_script()
+    errors = module["check_skill"](path, tmp_path)
+
+    assert any("${CLAUDE_SKILL_DIR}" in e for e in errors)
+
+
+def test_skill_reference_to_other_skill_through_config_dir_not_flagged(
+    tmp_path: Path,
+) -> None:
+    path = _write_skill(tmp_path, "cross-ref", "cross-ref", '"Use when testing."')
+    path.write_text(
+        path.read_text()
+        + "Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/other-skill/worker.md`"
+        " and `${CLAUDE_SKILL_DIR}/own.md`.\n"
+    )
+
+    module = _load_script()
+    errors = module["check_skill"](path, tmp_path)
+
+    assert errors == []

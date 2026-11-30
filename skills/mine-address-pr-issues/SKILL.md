@@ -63,7 +63,7 @@ Steps, in this order:
 1. `pr-ledger-check init <tmpdir>/feedback.json <tmpdir>/ledger.json --pr-author <PR author>` writes the skeleton, with everything derivable from the feedback filled in.
 2. Dispatch a **`deep-worker`** subagent (the triage and convergence judgment is what most needs the deep tier) with this prompt:
 
-   > Build the review-feedback ledger for PR #{N} ({platform}). Read `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-address-pr-issues/ledger-procedure.md` and follow it exactly.
+   > Build the review-feedback ledger for PR #{N} ({platform}). Read `${CLAUDE_SKILL_DIR}/ledger-procedure.md` and follow it exactly.
    >
    > - Review feedback: `<tmpdir>/feedback.json`
    > - The repository is the current working directory, at the PR's head. Read code as needed; do not modify files or run git commands that change state.

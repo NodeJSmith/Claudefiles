@@ -16,7 +16,7 @@ $ARGUMENTS — optional scope. Empty for the full branch diff, or a directory/fi
 
 ## Scope
 
-Read and follow `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-review/scope-detection.md`. It resolves `$ARGUMENTS` to diff mode or path mode.
+Read and follow `${CLAUDE_SKILL_DIR}/scope-detection.md`. It resolves `$ARGUMENTS` to diff mode or path mode.
 
 ## Dispatch
 
