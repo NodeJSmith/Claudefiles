@@ -22,13 +22,13 @@ def main() -> None:
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
     if not config_dir:
         return
+    resolved = Path(config_dir).expanduser().resolve()
+    if resolved == (Path.home() / ".claude").resolve():
+        return
     try:
         event = json.load(sys.stdin).get("hook_event_name", "SessionStart")
     except (json.JSONDecodeError, AttributeError):  # not JSON, or not an object
         event = "SessionStart"
-    resolved = Path(config_dir).expanduser().resolve()
-    if resolved == (Path.home() / ".claude").resolve():
-        return
     message = (
         f"Claude Code's config directory is `{resolved}` (CLAUDE_CONFIG_DIR), not `~/.claude`. "
         f"Wherever instructions say `${{CLAUDE_CONFIG_DIR:-~/.claude}}/...`, read the file under `{resolved}/`."
