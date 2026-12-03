@@ -8,6 +8,8 @@ import pytest
 from ado_api.az_client import AdoApiError, AdoConfig, AdoContext
 from ado_api.cli import main
 from ado_api.commands.pr import (
+    _AUTHOR_MAX_PAGES,
+    _AUTHOR_PAGE_SIZE,
     _get_pr_artifact_id,
     _link_work_item_to_pr,
     _run_az_pr_work_item,
@@ -212,6 +214,34 @@ class TestPrList:
         captured = capsys.readouterr()
         assert "My PR" in captured.out
         assert "Other PR" not in captured.out
+
+    @patch("ado_api.commands.pr.call_ado_api")
+    def test_pr_list_author_pages_past_the_newest_page(
+        self, mock_api: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An author with no PRs on the first page is still found on a later one; --top caps the matches."""
+        others = [_make_pr(pr_id=i, author="jdoe@example.com") for i in range(_AUTHOR_PAGE_SIZE)]
+        mine = [_make_pr(pr_id=1000 + i, author="jsmith@example.com", title=f"Mine {i}") for i in range(3)]
+        mock_api.side_effect = [_pr_list_response(*others), _pr_list_response(*mine)]
+
+        cmd_pr_list(FAKE_CTX, author="jsmith", top=2, as_json=True)
+
+        urls = [c[0][1] for c in mock_api.call_args_list]
+        assert "$skip=0" in urls[0]
+        assert f"$skip={_AUTHOR_PAGE_SIZE}" in urls[1]
+        assert len(urls) == 2
+        assert [pr["id"] for pr in json.loads(capsys.readouterr().out)] == [1000, 1001]
+
+    @patch("ado_api.commands.pr.call_ado_api")
+    def test_pr_list_author_stops_at_page_cap(self, mock_api: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
+        mock_api.return_value = _pr_list_response(
+            *(_make_pr(pr_id=i, author="jdoe@example.com") for i in range(_AUTHOR_PAGE_SIZE))
+        )
+
+        cmd_pr_list(FAKE_CTX, author="nobody")
+
+        assert mock_api.call_count == _AUTHOR_MAX_PAGES
+        assert "older ones weren't checked" in capsys.readouterr().err
 
     @patch("ado_api.commands.pr.call_ado_api")
     def test_pr_list_empty(

@@ -20,6 +20,7 @@ from ado_api.commands.superseded import (
     ado_is_ancestor,
     find_superseded,
     latest_prod_deploy,
+    parked_stage,
     pending_gate_stage,
 )
 
@@ -173,6 +174,23 @@ class TestPendingGateStage:
         assert pending_gate_stage(_make_ctx(), 1) is None
 
 
+def _pending_builds() -> list[dict[str, Any]]:
+    return [
+        _api_build(1, "a1", "2026-10-29T10:00:00Z"),
+        _api_build(2, "a2", "2026-10-29T11:00:00Z"),
+        _api_build(9, "a1", "2026-10-29T09:00:00Z", pipeline=2),
+    ]
+
+
+def _gated_records(approval_id: str, stage: str = "prod") -> list[dict[str, Any]]:
+    """Timeline records of a build whose *stage* is waiting on approval *approval_id*."""
+    return [
+        {"id": "s", "type": "Stage", "identifier": stage, "state": "pending"},
+        {"id": "c", "parentId": "s", "type": "Checkpoint", "state": "inProgress"},
+        {"id": approval_id, "parentId": "c", "type": "Checkpoint.Approval", "state": "inProgress"},
+    ]
+
+
 @pytest.fixture
 def pending_prod_builds() -> Iterator[None]:
     """Builds 1 (a1) and 2 (a2) of pipeline 1, plus 9 of pipeline 2, all waiting at the prod gate."""
@@ -180,14 +198,8 @@ def pending_prod_builds() -> Iterator[None]:
         patch(
             "ado_api.commands.approve._get_pending_approvals", return_value=[_approval(1), _approval(2), _approval(9)]
         ),
-        patch(
-            "ado_api.commands.approve._get_builds_by_id",
-            return_value=[
-                _api_build(1, "a1", "2026-10-29T10:00:00Z"),
-                _api_build(2, "a2", "2026-10-29T11:00:00Z"),
-                _api_build(9, "a1", "2026-10-29T09:00:00Z", pipeline=2),
-            ],
-        ),
+        patch("ado_api.commands.approve._get_builds_by_id", return_value=_pending_builds()),
+        patch("ado_api.commands.approve.fetch_timeline", side_effect=lambda _ctx, bid: _gated_records(f"appr-{bid}")),
         patch("ado_api.commands.approve.pending_gate_stage", return_value="prod"),
         patch("ado_api.commands.approve.ado_is_ancestor", return_value=_ancestry),
         patch("ado_api.commands.approve.list_builds", return_value=[]),
@@ -484,7 +496,7 @@ class TestApproveChecksTheLatestProdDeploy:
 class TestApproveRefusesWhatItCantVerify:
     @patch("ado_api.commands.approve._approve_one", return_value="approved")
     def test_build_lookup_failure(self, mock_approve: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch("ado_api.commands.approve._get_builds_by_id", side_effect=AdoApiError("503")):
+        with patch("ado_api.commands.approve._get_builds_by_id", side_effect=[_pending_builds(), AdoApiError("503")]):
             details = cmd_builds_approve(_make_ctx(), [2], yes=True, quiet=True)
 
         mock_approve.assert_not_called()
@@ -521,7 +533,7 @@ class TestApproveRefusesWhatItCantVerify:
 
     @patch("ado_api.commands.approve._approve_one", return_value="approved")
     def test_missing_from_the_lookup(self, mock_approve: MagicMock) -> None:
-        with patch("ado_api.commands.approve._get_builds_by_id", return_value=[]):
+        with patch("ado_api.commands.approve._get_builds_by_id", side_effect=[_pending_builds(), []]):
             details = cmd_builds_approve(_make_ctx(), [2], yes=True, quiet=True)
 
         mock_approve.assert_not_called()
@@ -529,7 +541,7 @@ class TestApproveRefusesWhatItCantVerify:
 
     @patch("ado_api.commands.approve._approve_one", return_value="approved")
     def test_force_approves_unverified(self, mock_approve: MagicMock) -> None:
-        with patch("ado_api.commands.approve._get_builds_by_id", side_effect=AdoApiError("503")):
+        with patch("ado_api.commands.approve._get_builds_by_id", side_effect=[_pending_builds(), AdoApiError("503")]):
             cmd_builds_approve(_make_ctx(), [2], yes=True, quiet=True, force=True)
 
         mock_approve.assert_called_once_with(_make_ctx(), "appr-2")
@@ -619,4 +631,34 @@ class TestApproveJsonStdoutIsOnlyJson:
 
         captured = capsys.readouterr()
         assert [d["status"] for d in json.loads(captured.out)] == ["approved"]
-        assert "Approve 1 build(s)?" in captured.err
+        assert "Approve 1 build(s) at prod?" in captured.err
+
+
+class TestParkedStage:
+    """A build is parked when an approval is pending and no other stage's job is running."""
+
+    def _gated(self, *extra: dict[str, Any]) -> list[dict[str, Any]]:
+        return [*_gated_records("appr-1"), *extra]
+
+    def test_gate_with_nothing_running_is_parked(self) -> None:
+        assert parked_stage(self._gated()) == "prod"
+
+    def test_gated_stages_own_job_doesnt_count(self) -> None:
+        assert parked_stage(self._gated({"id": "j", "parentId": "s", "type": "Job", "state": "inProgress"})) == "prod"
+
+    def test_another_stages_running_job_means_not_parked(self) -> None:
+        other = [
+            {"id": "s2", "type": "Stage", "identifier": "rc", "state": "inProgress"},
+            {"id": "j", "parentId": "s2", "type": "Job", "state": "inProgress"},
+        ]
+        assert parked_stage(self._gated(*other)) is None
+
+    def test_queued_job_behind_the_gate_doesnt_count(self) -> None:
+        behind = [
+            {"id": "s2", "type": "Stage", "identifier": "smoke", "state": "pending"},
+            {"id": "j", "parentId": "s2", "type": "Job", "state": "pending"},
+        ]
+        assert parked_stage(self._gated(*behind)) == "prod"
+
+    def test_no_pending_approval_is_not_parked(self) -> None:
+        assert parked_stage([{"id": "s", "type": "Stage", "identifier": "prod", "state": "inProgress"}]) is None

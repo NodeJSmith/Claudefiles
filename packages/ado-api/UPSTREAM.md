@@ -7,7 +7,7 @@ the porting guide: what Claudefiles changes, and how to pull a newer upstream.
 The next line is rewritten by `revendor.py` on every run; leave its `**Upstream base:**`
 prefix intact.
 
-**Upstream base:** `25d82eb6b` (2026-11-23, Merged PR 51530: fix(ado-api): did_not_run retries, Bearer az tokens, no POST retries; local-time tables)
+**Upstream base:** `ec84299b4` (2026-12-03, Merge pull request 51678 from fix/jsmith/ado-api-approval-gates into master)
 
 ## The rule
 

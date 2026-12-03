@@ -162,6 +162,8 @@ def cmd_logs_read(
         print(f"No failed steps in build {build_id} ({_build_state(ctx, build_id)})", file=sys.stderr)
 
     if not selected:
+        if as_json:
+            json_output([])
         return
 
     slicing = tail is not None or head is not None

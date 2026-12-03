@@ -128,6 +128,17 @@ class TestBuildsCancelByTagDispatch:
         assert "branchName=refs/heads/master" in url
 
 
+def _gated_timeline(approval_id: str, stage: str = "prod") -> dict:
+    """A build timeline whose *stage* is waiting on approval *approval_id*."""
+    return {
+        "records": [
+            {"id": "s", "type": "Stage", "identifier": stage, "state": "pending"},
+            {"id": "c", "parentId": "s", "type": "Checkpoint", "state": "inProgress"},
+            {"id": approval_id, "parentId": "c", "type": "Checkpoint.Approval", "state": "inProgress"},
+        ]
+    }
+
+
 class TestBuildsApproveDispatch:
     """``ado-api builds approve`` — both the no-IDs list path and the explicit-build path.
 
@@ -151,12 +162,18 @@ class TestBuildsApproveDispatch:
 
         _dispatch(["builds", "approve"])
 
-        assert mock_api.call_count == 1
-        method, url = mock_api.call_args[0]
-        assert method == "GET"
-        assert "/pipelines/approvals" in url
+        # The pending list, then the all-states list that says whether ADO's window is full.
+        urls = [c.args[1] for c in mock_api.call_args_list]
+        assert [c.args[0] for c in mock_api.call_args_list] == ["GET", "GET"]
+        assert "/pipelines/approvals" in urls[0] and "state=pending" in urls[0]
+        assert "state=all" in urls[1]
 
-    @patch("ado_api.commands.builds.call_ado_api", return_value={"value": []})
+    @patch(
+        "ado_api.commands.builds.call_ado_api",
+        side_effect=lambda _method, url, **_kw: (
+            _gated_timeline("approval-1") if "/builds/1001/timeline" in url else {"records": [], "value": []}
+        ),
+    )
     @patch("ado_api.commands.approve.call_ado_api")
     @patch("ado_api.az_client.get_pat", return_value="fake-pat")
     @patch("ado_api.az_client.get_ado_config", return_value=_FAKE_CONFIG)
@@ -185,7 +202,12 @@ class TestBuildsApproveDispatch:
             if method != "GET":
                 return {}
             if "buildIds=" in url:
-                return {"value": [{"id": 1001, "definition": {"id": 1, "name": "deploy"}, "sourceVersion": "aaa"}]}
+                return {
+                    "value": [
+                        {"id": 1001, "definition": {"id": 1, "name": "deploy"}, "sourceVersion": "aaa"},
+                        {"id": 1002, "definition": {"id": 1, "name": "deploy"}, "sourceVersion": "aaa"},
+                    ]
+                }
             if "/build/builds" in url:
                 return {"value": []}
             return pending
@@ -209,12 +231,14 @@ class TestBuildsMissedProdDispatch:
     """
 
     @patch("ado_api.commands.missed_prod.call_ado_api")
+    @patch("ado_api.commands.missed_prod.get_default_branch", return_value="master")
     @patch("ado_api.az_client.get_pat", return_value="fake-pat")
     @patch("ado_api.az_client.get_ado_config", return_value=_FAKE_CONFIG)
     def test_missed_prod_defaults(
         self,
         _mock_config: MagicMock,
         _mock_pat: MagicMock,
+        _mock_default_branch: MagicMock,
         mock_api: MagicMock,
     ) -> None:
         mock_api.return_value = {"value": []}

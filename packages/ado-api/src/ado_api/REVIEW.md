@@ -6,9 +6,11 @@ The CLI contract every command follows is in the package README
 ## Exit Codes
 When an ADO call fails, including for one item of a batch, does the command exit
 `EXIT_API_ERROR` (5)? Does a "no" outcome (refused, failed build, timeout, declined
-prompt) exit `EXIT_FAILURE` (1)? Trace each `sys.exit` and every early `return`. A
-command that made several checks should combine them with `combined_exit_code`, and
-watch/wait should use `watch_exit_code`/`wait_exit_code`, not a new rule.
+prompt) exit `EXIT_FAILURE` (1)? Does a watch that stopped because every build is parked
+on an approval exit `EXIT_AWAITING_APPROVAL` (6)? Trace each `sys.exit` and every early
+`return`. A command that made several checks should combine them with
+`combined_exit_code` (5, then 130, then 1, then 6), and watch/wait should use
+`watch_exit_code`/`wait_exit_code`, not a new rule.
 
 ## stdout Under --json
 With `--json`, is the only thing on stdout one `json_output` call, printed after any

@@ -148,13 +148,58 @@ def pending_gate_stage(ctx: AdoContext, build_id: int) -> str | None:
 
 def waiting_stage(records: list[dict[str, Any]]) -> str | None:
     """The identifier of the stage whose approval gate these timeline *records* are waiting on, if any."""
+    approvals = pending_approvals(records)
+    return approvals[0].stage if approvals else None
+
+
+def parked_stage(records: list[dict[str, Any]]) -> str | None:
+    """The stage whose approval these timeline *records* are parked on: one is pending and no other stage's job runs.
+
+    A pipeline can wait at one gate while another stage's jobs still run; that build is still moving.
+    The gated stage's own jobs don't count, whatever state ADO gives them while its checkpoint waits,
+    and neither do queued jobs, since a stage behind the gate stays queued until it's approved.
+    """
+    gate = waiting_stage(records)
+    if gate is None:
+        return None
     by_id = {r.get("id"): r for r in records}
     for record in records:
+        if record.get("type") == "Job" and record.get("state") == "inProgress" and _stage_of(record, by_id) != gate:
+            return None
+    return gate
+
+
+def _stage_of(record: dict[str, Any], by_id: dict[Any, dict[str, Any]]) -> str | None:
+    """The identifier of the Stage a timeline *record* sits under, if any."""
+    parent = by_id.get(record.get("parentId"))
+    while parent is not None and parent.get("type") != "Stage":
+        parent = by_id.get(parent.get("parentId"))
+    return (parent.get("identifier") or parent.get("name")) if parent is not None else None
+
+
+def parked_gate_stage(ctx: AdoContext, build_id: int) -> str | None:
+    """The stage whose approval this build is parked on, if any; see ``parked_stage``."""
+    return parked_stage(fetch_timeline(ctx, build_id))
+
+
+class StageApproval(BaseModel):
+    """An approval a build is waiting on: its stage's identifier and the approval's ID."""
+
+    stage: str
+    approval_id: str
+
+
+def pending_approvals(records: list[dict[str, Any]]) -> list[StageApproval]:
+    """Every approval these timeline *records* are waiting on, in timeline order.
+
+    A ``Checkpoint.Approval`` record's ID is the approval's ID in the Pipelines Approvals API.
+    """
+    by_id = {r.get("id"): r for r in records}
+    found: list[StageApproval] = []
+    for record in sorted(records, key=lambda r: r.get("order") or 0):
         if record.get("type") != "Checkpoint.Approval" or record.get("state") == "completed":
             continue
-        parent = by_id.get(record.get("parentId"))
-        while parent is not None and parent.get("type") != "Stage":
-            parent = by_id.get(parent.get("parentId"))
-        if parent is not None:
-            return parent.get("identifier") or parent.get("name") or None
-    return None
+        stage = _stage_of(record, by_id)
+        if stage and record.get("id"):
+            found.append(StageApproval(stage=stage, approval_id=str(record["id"])))
+    return found

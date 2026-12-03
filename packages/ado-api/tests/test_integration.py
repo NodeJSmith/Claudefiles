@@ -317,10 +317,28 @@ def _fake_ado_config() -> AdoConfig:
     return AdoConfig(organization="https://dev.azure.com/org", project="Proj")
 
 
+def _gated_timeline(approval_id: str, stage: str = "prod") -> dict:
+    """A build timeline whose *stage* is waiting on approval *approval_id*."""
+    return {
+        "records": [
+            {"id": "s", "type": "Stage", "identifier": stage, "state": "pending"},
+            {"id": "c", "parentId": "s", "type": "Checkpoint", "state": "inProgress"},
+            {"id": approval_id, "parentId": "c", "type": "Checkpoint.Approval", "state": "inProgress"},
+        ]
+    }
+
+
 class TestApprovePartialFailure:
     """Verify approve command continues processing after per-item failures."""
 
-    @patch("ado_api.commands.builds.call_ado_api", return_value={"value": []})
+    @patch(
+        "ado_api.commands.builds.call_ado_api",
+        side_effect=lambda _method, url, **_kw: (
+            _gated_timeline("approval-aaa" if "/builds/1001/" in url else "approval-bbb")
+            if "/timeline" in url
+            else {"value": []}
+        ),
+    )
     @patch("ado_api.commands.approve.call_ado_api")
     @patch("ado_api.cli.context.get_remote_project", return_value=None)
     @patch("ado_api.git.get_repo_name", return_value="my-repo")

@@ -7,8 +7,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 from ado_api.az_client import AdoApiError, AdoConfig, AdoContext
 from ado_api.cli.commands.builds import cli_builds_wait, cli_builds_watch
-from ado_api.commands.retry_stage import BuildRef, WatchRecord, WatchResult
-from ado_api.commands.watch import BuildWaitRecord, FailedStep, cmd_builds_wait, cmd_builds_watch, report_wait
+from ado_api.commands.retry_stage import BuildRef, WatchRecord, WatchResult, watch_exit_code
+from ado_api.commands.watch import (
+    BuildWaitRecord,
+    FailedStep,
+    cmd_builds_wait,
+    cmd_builds_watch,
+    report_wait,
+    wait_exit_code,
+)
 
 _FAILED_TIMELINE = [
     {"id": "s", "parentId": None, "type": "Stage", "name": "Dev", "result": "failed"},
@@ -71,13 +78,30 @@ class TestCmdBuildsWatch:
 
     @patch("ado_api.commands.watch.watch_stages")
     @patch("ado_api.commands.watch.fetch_build_refs")
-    def test_unresolved_refs_skipped(self, mock_refs: MagicMock, mock_watch: MagicMock) -> None:
+    def test_unresolved_refs_come_back_as_errors(self, mock_refs: MagicMock, mock_watch: MagicMock) -> None:
         mock_refs.return_value = [BuildRef(build_id=1, pipeline_name="?", resolved=False)]
 
         results = cmd_builds_watch(_make_ctx(), [1])
 
-        assert results == []
+        assert [(r.build_id, r.result) for r in results] == [(1, WatchResult.ERROR)]
+        assert watch_exit_code(results) == 5
         mock_watch.assert_not_called()
+
+    @patch("ado_api.commands.watch.watch_stages")
+    @patch("ado_api.commands.watch.fetch_build_refs")
+    def test_a_failed_lookup_in_a_batch_still_exits_5(self, mock_refs: MagicMock, mock_watch: MagicMock) -> None:
+        mock_refs.return_value = [
+            BuildRef(build_id=1, pipeline_name="Pipeline-A"),
+            BuildRef(build_id=2, pipeline_name="?", resolved=False),
+        ]
+        mock_watch.return_value = [
+            WatchRecord(build_id=1, pipeline_name="Pipeline-A", stage="prod", result=WatchResult.SUCCEEDED)
+        ]
+
+        results = cmd_builds_watch(_make_ctx(), [1, 2])
+
+        assert {r.build_id: r.result for r in results} == {1: WatchResult.SUCCEEDED, 2: WatchResult.ERROR}
+        assert watch_exit_code(results) == 5
 
     @patch("ado_api.commands.watch.watch_stages")
     @patch("ado_api.commands.watch.fetch_build_refs")
@@ -110,6 +134,12 @@ def _build(build_id: int, status: str, result: str | None = None) -> dict[str, A
 
 
 class TestCmdBuildsWait:
+    @pytest.fixture(autouse=True)
+    def _no_gate(self):
+        """Builds aren't parked on an approval unless a test says so."""
+        with patch("ado_api.commands.watch.parked_gate_stage", return_value=None) as mock_gate:
+            yield mock_gate
+
     @patch("ado_api.commands.watch.time.sleep")
     @patch("ado_api.commands.watch.fetch_timeline", return_value=_FAILED_TIMELINE)
     @patch("ado_api.commands.watch.call_ado_api")
@@ -131,20 +161,60 @@ class TestCmdBuildsWait:
         assert records[1].failed_steps == [FailedStep(name="Run tests", log_id=15, issues=["3 tests failed"])]
         mock_sleep.assert_called_once_with(5)
 
-    @patch("ado_api.commands.watch.pending_gate_stage", return_value="prod")
+    @patch("ado_api.commands.watch.parked_gate_stage", return_value="prod")
     @patch("ado_api.commands.watch.time.sleep")
     @patch("ado_api.commands.watch.call_ado_api")
-    def test_reports_a_pending_approval_once(
-        self, mock_api: MagicMock, _mock_sleep: MagicMock, mock_gate: MagicMock, capsys: pytest.CaptureFixture[str]
+    def test_through_approvals_reports_a_pending_approval_once(
+        self, mock_api: MagicMock, _mock_sleep: MagicMock, _mock_gate: MagicMock, capsys: pytest.CaptureFixture[str]
     ) -> None:
         mock_api.side_effect = [_build(1, "inProgress"), _build(1, "inProgress"), _build(1, "completed", "succeeded")]
 
-        cmd_builds_wait(_make_ctx(), [1], interval=5, timeout_minutes=10)
+        records = cmd_builds_wait(_make_ctx(), [1], interval=5, timeout_minutes=10, through_approvals=True)
 
         err = capsys.readouterr().err
         assert err.count("waiting on approval at prod") == 1
-        assert "ado-api builds approve -b 1" in err
-        mock_gate.assert_called_once_with(_make_ctx(), 1)
+        assert "ado-api builds approve -b 1 --stage prod" in err
+        assert records[0].succeeded
+
+    @patch("ado_api.commands.watch.parked_gate_stage", return_value="prod")
+    @patch("ado_api.commands.watch.time.sleep")
+    @patch("ado_api.commands.watch.call_ado_api")
+    def test_stops_when_the_build_parks_on_an_approval(
+        self, mock_api: MagicMock, mock_sleep: MagicMock, _mock_gate: MagicMock
+    ) -> None:
+        mock_api.return_value = _build(1, "inProgress")
+
+        records = cmd_builds_wait(_make_ctx(), [1], interval=5, timeout_minutes=120, quiet=True)
+
+        assert (records[0].status, records[0].approval_stage) == ("awaiting_approval", "prod")
+        assert wait_exit_code(records) == 6
+        mock_sleep.assert_not_called()
+
+    @patch("ado_api.commands.watch.parked_gate_stage")
+    @patch("ado_api.commands.watch.time.sleep")
+    @patch("ado_api.commands.watch.call_ado_api")
+    def test_keeps_polling_while_another_build_is_still_running(
+        self, mock_api: MagicMock, mock_sleep: MagicMock, mock_gate: MagicMock
+    ) -> None:
+        mock_api.side_effect = [_build(1, "inProgress"), _build(2, "inProgress")] + [
+            _build(1, "inProgress"),
+            _build(2, "completed", "succeeded"),
+        ]
+        mock_gate.side_effect = lambda _ctx, build_id: "prod" if build_id == 1 else None
+
+        records = cmd_builds_wait(_make_ctx(), [1, 2], interval=5, timeout_minutes=120, quiet=True)
+
+        assert [(r.build_id, r.status) for r in records] == [(1, "awaiting_approval"), (2, "completed")]
+        assert wait_exit_code(records) == 6
+        mock_sleep.assert_called_once_with(5)
+
+    def test_a_failed_build_outranks_one_awaiting_approval(self) -> None:
+        records = [
+            BuildWaitRecord(build_id=1, pipeline_name="P", status="completed", result="failed"),
+            BuildWaitRecord(build_id=2, pipeline_name="P", status="awaiting_approval", approval_stage="prod"),
+        ]
+
+        assert wait_exit_code(records) == 1
 
     @pytest.mark.parametrize("code", [401, 403, 404])
     @patch("ado_api.commands.watch.time.sleep")

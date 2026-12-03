@@ -280,13 +280,13 @@ class TestProjectFlag:
         ("refused", "result", "code"),
         [(False, WatchResult.FAILED, 1), (False, WatchResult.ERROR, 5), (True, WatchResult.ERROR, 5)],
     )
-    @patch("ado_api.cli.commands.builds.cmd_builds_watch")
+    @patch("ado_api.cli.commands.builds.watch_builds")
     @patch("ado_api.cli.commands.builds.cmd_builds_approve")
     def test_approve_watch_exit_code_ranks_an_ado_failure_above_a_no(
         self, mock_approve: MagicMock, mock_watch: MagicMock, refused: bool, result: WatchResult, code: int
     ) -> None:
         mock_approve.return_value = [
-            {"build_id": 1001, "pipeline_name": "p", "status": "approved"},
+            {"build_id": 1001, "pipeline_name": "p", "stage": "prod", "status": "approved"},
             *([{"build_id": 1002, "pipeline_name": "q", "status": "refused"}] if refused else []),
         ]
         mock_watch.return_value = [WatchRecord(build_id=1001, pipeline_name="p", stage="prod", result=result)]
@@ -299,18 +299,37 @@ class TestProjectFlag:
     @pytest.mark.parametrize(
         "argv", [["builds", "approve", "-b", "1001", "-y", "--watch", "--json"], ["builds", "watch", "1001", "--json"]]
     )
+    @patch("ado_api.cli.commands.builds.watch_builds", return_value=[])
     @patch("ado_api.cli.commands.builds.cmd_builds_watch", return_value=[])
     @patch(
         "ado_api.cli.commands.builds.cmd_builds_approve",
-        return_value=[{"build_id": 1001, "pipeline_name": "p", "status": "approved"}],
+        return_value=[{"build_id": 1001, "pipeline_name": "p", "stage": "prod", "status": "approved"}],
     )
     def test_watch_progress_stays_off_json_stdout(
-        self, _mock_approve: MagicMock, mock_watch: MagicMock, argv: list[str]
+        self, _mock_approve: MagicMock, mock_watch: MagicMock, mock_watch_builds: MagicMock, argv: list[str]
     ) -> None:
         with pytest.raises(SystemExit):
             main(argv)
 
-        assert mock_watch.call_args.kwargs.get("quiet") is True
+        watch_call = mock_watch_builds.call_args or mock_watch.call_args
+        assert watch_call.kwargs.get("quiet") is True
+
+    @patch("ado_api.cli.commands.builds.watch_builds", return_value=[])
+    @patch(
+        "ado_api.cli.commands.builds.cmd_builds_approve",
+        return_value=[
+            {"build_id": 1001, "pipeline_name": "p", "stage": "reviewApply", "status": "approved"},
+            {"build_id": 1002, "pipeline_name": "q", "stage": "prod", "status": "already_approved"},
+        ],
+    )
+    def test_approve_watch_follows_each_build_at_the_stage_it_approved(
+        self, mock_approve: MagicMock, mock_watch_builds: MagicMock
+    ) -> None:
+        with pytest.raises(SystemExit):
+            main(["builds", "approve", "-b", "1001", "1002", "-y", "--watch", "--json"])
+
+        assert mock_approve.call_args.kwargs["stage"] is None
+        assert mock_watch_builds.call_args.args[1] == {1001: "reviewApply", 1002: "prod"}
 
     def test_builds_approve_no_ids_routes_to_list(self) -> None:
         """builds approve (no IDs) routes to approve-list handler."""

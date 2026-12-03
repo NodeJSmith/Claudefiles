@@ -44,6 +44,17 @@ def _timeline(*stages: tuple[str, str, str | None]) -> dict[str, Any]:
     }
 
 
+def _gated_timeline(stage: str = "prod") -> dict[str, Any]:
+    """A timeline whose *stage* is waiting on its checkpoint's approval."""
+    return {
+        "records": [
+            {"id": "s", "type": "Stage", "identifier": stage, "state": "pending", "result": None},
+            {"id": "c", "parentId": "s", "type": "Checkpoint", "state": "inProgress"},
+            {"id": "a", "parentId": "c", "type": "Checkpoint.Approval", "state": "inProgress"},
+        ]
+    }
+
+
 # ── _classify ───────────────────────────────────────────────────────────
 
 
@@ -645,7 +656,7 @@ class TestWatchStages:
         mock_api.return_value = _timeline(("prod", "completed", "succeeded"))
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         assert len(results) == 1
         assert results[0].result == WatchResult.SUCCEEDED
@@ -658,7 +669,7 @@ class TestWatchStages:
         mock_api.return_value = _timeline(("prod", "completed", "skipped"))
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         assert results[0].result == WatchResult.SKIPPED
 
@@ -668,7 +679,7 @@ class TestWatchStages:
         mock_api.return_value = _timeline(("prod", "completed", "failed"))
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         assert results[0].result == WatchResult.FAILED
 
@@ -686,7 +697,7 @@ class TestWatchStages:
         mock_monotonic.side_effect = [0, 1, 2, 3, 4, 5, 6]
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=10)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=10)
 
         assert results[0].result == WatchResult.SUCCEEDED
         assert mock_sleep.call_count == 3
@@ -703,7 +714,7 @@ class TestWatchStages:
         mock_monotonic.side_effect = [0, 30, 31, 61]
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         assert results[0].result == WatchResult.TIMEOUT
 
@@ -713,7 +724,7 @@ class TestWatchStages:
         mock_api.side_effect = AdoApiError("connection lost")
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         assert results[0].result == WatchResult.ERROR
 
@@ -725,10 +736,76 @@ class TestWatchStages:
         mock_api.return_value = _timeline(("dev", "completed", "succeeded"))
         records = self._make_queued_records((1, "Pipeline-A"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         assert results[0].result == WatchResult.MISSING
         assert watch_exit_code(results) == 1
+
+    @patch("ado_api.commands.retry_stage.time.sleep")
+    @patch("ado_api.commands.retry_stage.call_ado_api")
+    def test_stops_when_every_build_is_parked_on_an_approval(self, mock_api: MagicMock, mock_sleep: MagicMock) -> None:
+        mock_api.return_value = _gated_timeline()
+        records = self._make_queued_records((1, "Pipeline-A"))
+
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=120, quiet=True)
+
+        assert (results[0].result, results[0].approval_stage) == (WatchResult.AWAITING_APPROVAL, "prod")
+        assert watch_exit_code(results) == 6
+        assert mock_sleep.call_count == 1
+
+    @patch("ado_api.commands.retry_stage.time.sleep")
+    @patch("ado_api.commands.retry_stage.time.monotonic")
+    @patch("ado_api.commands.retry_stage.call_ado_api")
+    def test_a_running_job_means_the_build_is_not_parked(
+        self, mock_api: MagicMock, mock_clock: MagicMock, _mock_sleep: MagicMock
+    ) -> None:
+        """One stage waits at its gate while another stage's job still runs, so watching continues."""
+        timeline = _gated_timeline("rcApply")
+        timeline["records"] += [
+            {"id": "s2", "type": "Stage", "identifier": "reviewApply", "state": "inProgress"},
+            {"id": "j", "parentId": "s2", "type": "Job", "state": "inProgress"},
+        ]
+        mock_api.return_value = timeline
+        mock_clock.side_effect = [0, 1, 2, 61]
+        records = self._make_queued_records((1, "Pipeline-A"))
+
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
+
+        assert results[0].result == WatchResult.TIMEOUT
+
+    @patch("ado_api.commands.retry_stage.time.sleep")
+    @patch("ado_api.commands.retry_stage.call_ado_api")
+    def test_interrupt_mid_poll_reports_each_build_once(self, mock_api: MagicMock, _mock_sleep: MagicMock) -> None:
+        mock_api.side_effect = [_timeline(("prod", "completed", "succeeded")), KeyboardInterrupt]
+        records = self._make_queued_records((1, "Pipeline-A"), (2, "Pipeline-B"))
+
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
+
+        assert sorted((r.build_id, r.result) for r in results) == [(1, WatchResult.SUCCEEDED), (2, WatchResult.TIMEOUT)]
+
+    @patch("ado_api.commands.retry_stage.time.sleep")
+    @patch("ado_api.commands.retry_stage.call_ado_api")
+    def test_through_approvals_keeps_polling(self, mock_api: MagicMock, _mock_sleep: MagicMock) -> None:
+        mock_api.side_effect = [_gated_timeline(), _gated_timeline(), _timeline(("prod", "completed", "succeeded"))]
+        records = self._make_queued_records((1, "Pipeline-A"))
+
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=120, through_approvals=True)
+
+        assert results[0].result == WatchResult.SUCCEEDED
+        assert mock_api.call_count == 3
+
+    @patch("ado_api.commands.retry_stage.time.sleep")
+    @patch("ado_api.commands.retry_stage.call_ado_api")
+    def test_watches_each_build_at_its_own_stage(self, mock_api: MagicMock, _mock_sleep: MagicMock) -> None:
+        mock_api.return_value = _timeline(("dev", "completed", "succeeded"), ("prod", "completed", "failed"))
+        records = [
+            RetryRecord(build_id=1, pipeline_name="A", stage="dev", status=RetryStatus.QUEUED),
+            RetryRecord(build_id=2, pipeline_name="B", stage="prod", status=RetryStatus.QUEUED),
+        ]
+
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
+
+        assert {r.build_id: r.result for r in results} == {1: WatchResult.SUCCEEDED, 2: WatchResult.FAILED}
 
     @patch("ado_api.commands.retry_stage.time.sleep")
     @patch("ado_api.commands.retry_stage.call_ado_api")
@@ -743,7 +820,7 @@ class TestWatchStages:
         mock_api.side_effect = side_effect
         records = self._make_queued_records((1, "Pipeline-A"), (2, "Pipeline-B"))
 
-        results = watch_stages(_make_ctx(), records, "prod", interval=1, timeout_minutes=1)
+        results = watch_stages(_make_ctx(), records, interval=1, timeout_minutes=1)
 
         results_by_id = {r.build_id: r for r in results}
         assert results_by_id[1].result == WatchResult.SUCCEEDED

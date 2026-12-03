@@ -120,6 +120,11 @@ def fetch_timeline(ctx: AdoContext, build_id: int) -> list[dict[str, Any]]:
     return records
 
 
+def stage_record(records: list[dict[str, Any]], stage_ref: str) -> dict[str, Any] | None:
+    """The ``Stage`` record among timeline *records* whose identifier is *stage_ref*, or None."""
+    return next((r for r in records if r.get("type") == "Stage" and r.get("identifier") == stage_ref), None)
+
+
 def _record_log_id(record: dict[str, Any]) -> int | None:
     log = record.get("log")
     if log is None:
