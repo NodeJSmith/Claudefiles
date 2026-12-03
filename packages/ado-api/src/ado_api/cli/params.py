@@ -25,6 +25,18 @@ WatchTimeoutParam = Annotated[
     int, Parameter(name="--watch-timeout", validator=positive_int, help="Minutes before giving up.")
 ]
 StageParam = Annotated[str, Parameter(name="--stage", help="Stage name, as in the pipeline YAML.")]
+OptionalStageParam = Annotated[
+    str | None,
+    Parameter(name="--stage", help="Stage name, as in the pipeline YAML. Default: the build's only pending gate."),
+]
+ThroughApprovalsParam = Annotated[
+    bool,
+    Parameter(
+        name="--through-approvals",
+        negative=[],
+        help="Keep polling a build parked on an approval instead of exiting 6, e.g. when you're about to approve it.",
+    ),
+]
 DefaultBranchParam = Annotated[
     str | None, Parameter(name="--branch", help="Branch name or full ref. Default: the repo's default branch.")
 ]

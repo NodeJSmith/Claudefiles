@@ -54,7 +54,8 @@ stderr.
   prints the whole log; `--failed` alone prints the last 200 lines of each failing step.
   `--issues`, `--tail`/`--head` and `--grep` narrow it.
 - **`builds wait`** follows whole builds to completion and names the failing steps, so there's
-  no need for a sleep loop. `builds watch` follows one stage.
+  no need for a sleep loop. `builds watch` follows one stage. Both stop with exit 6 once every
+  unfinished build is parked on an approval; `--through-approvals` keeps polling.
 - **Text flags** (`--description`, `--body`) each have a `--description-file`/`--body-file`
   counterpart that reads a file, or stdin with `-`. Use it for multi-line markdown, which a shell
   argument would mangle.
@@ -77,7 +78,9 @@ Every command follows these, and `src/ado_api/REVIEW.md` checks changes against 
   `--dry-run`. Declining exits 1 and changes nothing.
 - **Exit codes:** 0 success; 1 usage error, or the answer is no (declined prompt, refused
   approval, failed build, timeout); 2 config; 3 auth; 4 internal error; 5 an ADO call failed,
-  including one item of a batch; 130 Ctrl-C.
+  including one item of a batch; 6 a watched build stopped at an approval gate (`watch`, `wait`,
+  `approve --watch`, `retry-stage --watch`), so it needs a person, not more polling; 130 Ctrl-C.
+  When a command made several checks, 5 outranks 130, then 1, then 6.
 
 ## Common Workflows
 

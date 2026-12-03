@@ -32,8 +32,9 @@ from pydantic import BaseModel, Field
 from ado_api.tags import pr_tag_variants
 
 from ado_api.az_client import ADO_API_VERSION, AdoApiError, AdoContext, call_ado_api
-from ado_api.commands.builds import list_builds
-from ado_api.exit_codes import EXIT_API_ERROR, EXIT_FAILURE
+from ado_api.commands.builds import list_builds, stage_record
+from ado_api.commands.superseded import parked_stage
+from ado_api.exit_codes import EXIT_API_ERROR, EXIT_AWAITING_APPROVAL, EXIT_FAILURE, combined_exit_code
 from ado_api.formatting import Record, json_output, print_result, print_table
 from ado_api.prompt import confirm_or_exit
 
@@ -195,10 +196,7 @@ def resolve_tag_selection(
 def _find_stage_record(ctx: AdoContext, build_id: int, stage_ref: str) -> dict[str, Any] | None:
     """Return the timeline record for *stage_ref*, or None if the build has no such stage."""
     data = call_ado_api("GET", _timeline_url(ctx, build_id), pat=ctx.pat)
-    for record in data.get("records", []):
-        if record.get("type") == "Stage" and record.get("identifier") == stage_ref:
-            return record
-    return None
+    return stage_record(data.get("records", []), stage_ref)
 
 
 def _retry_stage(ctx: AdoContext, build_id: int, stage_ref: str) -> None:
@@ -398,6 +396,7 @@ class WatchResult(StrEnum):
     TIMEOUT = "timeout"
     MISSING = "missing"
     ERROR = "error"
+    AWAITING_APPROVAL = "awaiting_approval"
 
 
 class WatchRecord(Record):
@@ -409,6 +408,8 @@ class WatchRecord(Record):
     result: WatchResult
     stage_state: str = ""
     stage_result: str = ""
+    # The stage whose approval the build is parked on, set when result is awaiting_approval.
+    approval_stage: str | None = None
 
 
 _STAGE_WATCH_RESULTS = {"succeeded": WatchResult.SUCCEEDED, "skipped": WatchResult.SKIPPED}
@@ -417,13 +418,18 @@ _STAGE_WATCH_RESULTS = {"succeeded": WatchResult.SUCCEEDED, "skipped": WatchResu
 def watch_stages(
     ctx: AdoContext,
     executed: list[RetryRecord],
-    stage: str,
     *,
     interval: int = DEFAULT_WATCH_INTERVAL,
     timeout_minutes: int = DEFAULT_WATCH_TIMEOUT,
     quiet: bool = False,
+    through_approvals: bool = False,
 ) -> list[WatchRecord]:
-    """Poll each queued build's stage until all reach a terminal state or timeout."""
+    """Poll each queued build's ``stage`` until all reach a terminal state or timeout.
+
+    Once every build still being watched is parked on an approval (one is pending and no job is
+    running), polling stops and those builds come back as ``awaiting_approval``: they won't move until
+    a person approves them. *through_approvals* keeps polling instead, for a caller about to approve them.
+    """
     queued = [r for r in executed if r.status == RetryStatus.QUEUED]
     if not queued:
         return []
@@ -432,12 +438,31 @@ def watch_stages(
     results: list[WatchRecord] = []
     deadline = time.monotonic() + timeout_minutes * 60
     last_states: dict[int, str] = {}
+    gates: dict[int, str | None] = {}
+    finished: set[int] = set()
     consecutive_failures: dict[int, int] = {}
 
     if not quiet:
         print(
             f"\nWatching {len(pending)} build(s)... (poll every {interval}s, timeout {timeout_minutes}m)",
             file=sys.stderr,
+        )
+
+    def finish(
+        record: RetryRecord, result: WatchResult, *, state: str, detail: str, approval_stage: str | None = None
+    ) -> None:
+        """Record *record*'s final watch state: *state* and *detail* become its stage_state and stage_result."""
+        finished.add(record.build_id)
+        results.append(
+            WatchRecord(
+                build_id=record.build_id,
+                pipeline_name=record.pipeline_name,
+                stage=record.stage,
+                result=result,
+                stage_state=state,
+                stage_result=detail,
+                approval_stage=approval_stage,
+            )
         )
 
     try:
@@ -451,49 +476,34 @@ def watch_stages(
                     continue
 
                 try:
-                    stage_rec = _find_stage_record(ctx, build_id, stage)
+                    records = call_ado_api("GET", _timeline_url(ctx, build_id), pat=ctx.pat).get("records", [])
                 except AdoApiError as exc:
+                    # What the build was waiting on is unknown until it's read again.
+                    gates.pop(build_id, None)
                     consecutive_failures[build_id] = consecutive_failures.get(build_id, 0) + 1
-                    if consecutive_failures[build_id] >= MAX_CONSECUTIVE_FAILURES:
-                        results.append(
-                            WatchRecord(
-                                build_id=build_id,
-                                pipeline_name=record.pipeline_name,
-                                stage=stage,
-                                result=WatchResult.ERROR,
-                                stage_state="error",
-                                stage_result=str(exc),
-                            )
-                        )
-                        if not quiet:
-                            print(
-                                f"  {record.pipeline_name} ({build_id}): error after"
-                                f" {MAX_CONSECUTIVE_FAILURES} consecutive failures — {exc}",
-                                file=sys.stderr,
-                            )
-                    else:
+                    if consecutive_failures[build_id] < MAX_CONSECUTIVE_FAILURES:
                         still_pending[build_id] = record
+                        continue
+                    finish(record, WatchResult.ERROR, state="error", detail=str(exc))
+                    if not quiet:
+                        print(
+                            f"  {record.pipeline_name} ({build_id}): error after"
+                            f" {MAX_CONSECUTIVE_FAILURES} consecutive failures — {exc}",
+                            file=sys.stderr,
+                        )
                     continue
 
+                stage_rec = stage_record(records, record.stage)
                 if stage_rec is None:
+                    gates.pop(build_id, None)
                     consecutive_failures[build_id] = consecutive_failures.get(build_id, 0) + 1
-                    if consecutive_failures[build_id] >= MAX_CONSECUTIVE_FAILURES:
-                        results.append(
-                            WatchRecord(
-                                build_id=build_id,
-                                pipeline_name=record.pipeline_name,
-                                stage=stage,
-                                result=WatchResult.MISSING,
-                                stage_state="missing",
-                                stage_result="stage not in the build's timeline",
-                            )
-                        )
-                    else:
+                    if consecutive_failures[build_id] < MAX_CONSECUTIVE_FAILURES:
                         still_pending[build_id] = record
+                        continue
+                    finish(record, WatchResult.MISSING, state="missing", detail="stage not in the build's timeline")
                     continue
 
                 consecutive_failures[build_id] = 0
-
                 state = stage_rec.get("state", "")
                 result = stage_rec.get("result", "")
                 state_label = result if state == "completed" else state
@@ -503,40 +513,42 @@ def watch_stages(
                     last_states[build_id] = state_label
 
                 if state == "completed" and result in _STAGE_TERMINAL_RESULTS:
-                    watch_result = _STAGE_WATCH_RESULTS.get(result, WatchResult.FAILED)
-                    results.append(
-                        WatchRecord(
-                            build_id=build_id,
-                            pipeline_name=record.pipeline_name,
-                            stage=stage,
-                            result=watch_result,
-                            stage_state=state,
-                            stage_result=result,
-                        )
-                    )
-                else:
-                    still_pending[build_id] = record
+                    finish(record, _STAGE_WATCH_RESULTS.get(result, WatchResult.FAILED), state=state, detail=result)
+                    continue
+
+                gate = parked_stage(records)
+                if gate is not None and gates.get(build_id) != gate and not quiet:
+                    print(f"  {record.pipeline_name} ({build_id}): {approval_hint(build_id, gate)}", file=sys.stderr)
+                gates[build_id] = gate
+                still_pending[build_id] = record
 
             pending = still_pending
+            if not through_approvals and pending and all(gates.get(b) for b in pending):
+                for build_id, record in pending.items():
+                    finish(
+                        record,
+                        WatchResult.AWAITING_APPROVAL,
+                        state=WatchResult.AWAITING_APPROVAL.value,
+                        detail="waiting on approval",
+                        approval_stage=gates[build_id],
+                    )
+                pending = {}
     except KeyboardInterrupt:
         if not quiet:
             print("\nInterrupted — reporting partial results.", file=sys.stderr)
 
-    for build_id, record in pending.items():
-        results.append(
-            WatchRecord(
-                build_id=build_id,
-                pipeline_name=record.pipeline_name,
-                stage=stage,
-                result=WatchResult.TIMEOUT,
-                stage_state="timeout",
-                stage_result=f"did not complete within {timeout_minutes}m",
-            )
-        )
+    # A Ctrl-C mid-poll leaves builds in pending that were already finished on that poll.
+    for record in [r for r in pending.values() if r.build_id not in finished]:
+        finish(record, WatchResult.TIMEOUT, state="timeout", detail=f"did not complete within {timeout_minutes}m")
         if not quiet:
-            print(f"  {record.pipeline_name} ({build_id}): timed out", file=sys.stderr)
+            print(f"  {record.pipeline_name} ({record.build_id}): timed out", file=sys.stderr)
 
     return results
+
+
+def approval_hint(build_id: int, stage: str) -> str:
+    """The line telling a person what a build parked on an approval is waiting for."""
+    return f"waiting on approval at {stage}; approve with `ado-api builds approve -b {build_id} --stage {stage}`"
 
 
 def report_watch(results: list[WatchRecord], *, as_json: bool) -> None:
@@ -551,6 +563,7 @@ def report_watch(results: list[WatchRecord], *, as_json: bool) -> None:
     timed_out = sum(1 for r in results if r.result == WatchResult.TIMEOUT)
     missing = sum(1 for r in results if r.result == WatchResult.MISSING)
     errored = sum(1 for r in results if r.result == WatchResult.ERROR)
+    awaiting = [r for r in results if r.result == WatchResult.AWAITING_APPROVAL]
 
     parts = [f"{succeeded} succeeded"]
     if failed:
@@ -563,7 +576,13 @@ def report_watch(results: list[WatchRecord], *, as_json: bool) -> None:
         parts.append(f"{missing} missing the stage")
     if errored:
         parts.append(f"{errored} errored")
+    if awaiting:
+        parts.append(f"{len(awaiting)} awaiting approval")
     print(f"\nWatch complete: {', '.join(parts)}.", file=sys.stderr)
+    for r in awaiting:
+        print(
+            f"  {r.pipeline_name} ({r.build_id}): {approval_hint(r.build_id, r.approval_stage or '?')}", file=sys.stderr
+        )
 
     incomplete_ids = [r.build_id for r in results if r.result in (WatchResult.TIMEOUT, WatchResult.ERROR)]
     if incomplete_ids:
@@ -572,15 +591,17 @@ def report_watch(results: list[WatchRecord], *, as_json: bool) -> None:
 
 
 def watch_exit_code(results: list[WatchRecord]) -> int:
-    """5 if a build's stage couldn't be read, 1 if any stage didn't succeed, else 0.
+    """5 if a build's stage couldn't be read, 1 if any stage didn't succeed, 6 if any is awaiting approval, else 0.
 
     Skipped counts as a miss: a timed-out approval finishes the stage as skipped too. So does
     a stage absent from the timeline ADO returned (a wrong ``--stage``, or a build without it).
     """
     if any(r.result == WatchResult.ERROR for r in results):
         return EXIT_API_ERROR
-    if any(r.result != WatchResult.SUCCEEDED for r in results):
+    if any(r.result not in (WatchResult.SUCCEEDED, WatchResult.AWAITING_APPROVAL) for r in results):
         return EXIT_FAILURE
+    if any(r.result == WatchResult.AWAITING_APPROVAL for r in results):
+        return EXIT_AWAITING_APPROVAL
     return 0
 
 
@@ -610,6 +631,7 @@ def cmd_builds_retry_stage(
     watch: bool = False,
     watch_interval: int = DEFAULT_WATCH_INTERVAL,
     watch_timeout: int = DEFAULT_WATCH_TIMEOUT,
+    through_approvals: bool = False,
 ) -> None:
     """Re-run *stage* on each build in *refs*, skipping excluded pipelines.
 
@@ -648,8 +670,8 @@ def cmd_builds_retry_stage(
     if did_not_run:
         summary += f"; {len(did_not_run)} retried but skipped by ADO"
 
-    # Exit precedence: a failed ADO call (5), then a watched stage that didn't succeed,
-    # then a retry ADO skipped without running (1).
+    # Exit precedence: a failed ADO call (5), then a watched stage that didn't succeed or a retry
+    # ADO skipped without running (1), then a build left waiting on an approval (6).
     if not watch:
         _report(executed, as_json=as_json, summary=summary)
         if failed:
@@ -671,10 +693,10 @@ def cmd_builds_retry_stage(
     watch_results = watch_stages(
         ctx,
         executed,
-        stage,
         interval=watch_interval,
         timeout_minutes=watch_timeout,
         quiet=as_json,
+        through_approvals=through_approvals,
     )
 
     if as_json:
@@ -690,7 +712,5 @@ def cmd_builds_retry_stage(
     if failed:
         _write_failed_recovery(failed, stage)
         sys.exit(EXIT_API_ERROR)
-    if code := watch_exit_code(watch_results):
+    if code := combined_exit_code(watch_exit_code(watch_results), EXIT_FAILURE if did_not_run else 0):
         sys.exit(code)
-    if did_not_run:
-        sys.exit(EXIT_FAILURE)

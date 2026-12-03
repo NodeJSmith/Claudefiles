@@ -7,7 +7,19 @@ from ado_api.exit_codes import combined_exit_code
 
 @pytest.mark.parametrize(
     ("codes", "expected"),
-    [((), 0), ((0, 0), 0), ((1, 0), 1), ((1, 5), 5), ((5, 1), 5), ((130, 1), 130), ((130, 5), 5)],
+    [
+        ((), 0),
+        ((0, 0), 0),
+        ((1, 0), 1),
+        ((1, 5), 5),
+        ((5, 1), 5),
+        ((130, 1), 130),
+        ((130, 5), 5),
+        ((1, 6), 1),
+        ((6, 1), 1),
+        ((6, 0), 6),
+        ((6, 5), 5),
+    ],
 )
 def test_combined_exit_code_ranks_an_ado_failure_first(codes: tuple[int, ...], expected: int) -> None:
     assert combined_exit_code(*codes) == expected

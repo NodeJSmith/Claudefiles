@@ -16,8 +16,10 @@ from ado_api.cli.limits import validate_item_limit
 from ado_api.cli.params import (
     DefaultBranchParam,
     DryRunParam,
+    OptionalStageParam,
     PipelineParam,
     StageParam,
+    ThroughApprovalsParam,
     TopParam,
     WatchIntervalParam,
     WatchParam,
@@ -55,7 +57,7 @@ from ado_api.commands.retry_stage import (
     watch_exit_code,
 )
 from ado_api.commands.stage_check import cmd_builds_stage_check
-from ado_api.commands.watch import cmd_builds_wait, cmd_builds_watch, report_wait, wait_exit_code
+from ado_api.commands.watch import cmd_builds_wait, cmd_builds_watch, report_wait, wait_exit_code, watch_builds
 from ado_api.exit_codes import combined_exit_code
 from ado_api.formatting import camel_keys, json_output
 
@@ -174,20 +176,25 @@ def cli_builds_approve(
     watch: WatchParam = False,
     watch_interval: WatchIntervalParam = DEFAULT_WATCH_INTERVAL,
     watch_timeout: WatchTimeoutParam = DEFAULT_WATCH_TIMEOUT,
-    stage: StageParam = DEFAULT_STAGE,
+    through_approvals: ThroughApprovalsParam = False,
+    stage: OptionalStageParam = None,
     force: Annotated[
         bool, Parameter(name="--force", help="Approve even if a newer build supersedes it, or that can't be checked.")
     ] = False,
     ctx: AdoCliContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
-    """List or approve pending release approvals (defaults to the ``prod`` stage).
+    """List or approve pending release approvals.
 
     With no IDs, lists pending approvals. With IDs and no ``-b``/``--build``, IDs are treated as
     PR IDs (the default) and expanded to build IDs. With ``-b``/``--build``, IDs are treated as
     raw build IDs.
 
+    Each build's approval is read from its timeline. Without ``--stage``, a build waiting at one
+    gate is approved there, and one waiting at several is refused; ``--stage`` picks the gate.
+
     With ``--watch``, polls each approved build's stage until it reaches a terminal
-    state (succeeded/failed/canceled) or the timeout is reached.
+    state (succeeded/failed/canceled), every build is parked on another approval (exit 6),
+    or the timeout is reached.
     """
     ado_ctx = make_ado_context(ctx, repo=None, announce=bool(ids))
     if not ids:
@@ -203,15 +210,17 @@ def cli_builds_approve(
         )
 
     if not watch or dry_run:
-        cmd_builds_approve(ado_ctx, all_builds, yes=yes, dry_run=dry_run, as_json=ctx.json_mode, force=force)
+        cmd_builds_approve(
+            ado_ctx, all_builds, stage=stage, yes=yes, dry_run=dry_run, as_json=ctx.json_mode, force=force
+        )
         return
 
     details = cmd_builds_approve(
-        ado_ctx, all_builds, yes=yes, dry_run=dry_run, as_json=ctx.json_mode, quiet=True, force=force
+        ado_ctx, all_builds, stage=stage, yes=yes, dry_run=dry_run, as_json=ctx.json_mode, quiet=True, force=force
     )
     watchable_statuses = ("approved", "already_approved")
-    approved_ids = [d["build_id"] for d in details if d.get("status") in watchable_statuses]
-    if not approved_ids:
+    approved = {d["build_id"]: d["stage"] for d in details if d.get("status") in watchable_statuses}
+    if not approved:
         if ctx.json_mode:
             json_output({"approvals": [camel_keys(d) for d in details], "watch": []})
         else:
@@ -220,13 +229,13 @@ def cli_builds_approve(
             sys.exit(code)
         return
 
-    watch_results = cmd_builds_watch(
+    watch_results = watch_builds(
         ado_ctx,
-        approved_ids,
-        stage=stage,
+        approved,
         interval=watch_interval,
         timeout_minutes=watch_timeout,
         quiet=ctx.json_mode,
+        through_approvals=through_approvals,
     )
 
     if ctx.json_mode:
@@ -299,12 +308,15 @@ def cli_builds_watch(
     stage: StageParam = DEFAULT_STAGE,
     watch_interval: WatchIntervalParam = DEFAULT_WATCH_INTERVAL,
     watch_timeout: WatchTimeoutParam = DEFAULT_WATCH_TIMEOUT,
+    through_approvals: ThroughApprovalsParam = False,
     ctx: AdoCliContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
     """Watch build stage(s) through to a terminal state (succeeded/failed/canceled).
 
     Polls each build's stage every ``--watch-interval`` seconds until all reach a
-    terminal state or ``--watch-timeout`` minutes elapse.
+    terminal state or ``--watch-timeout`` minutes elapse. Once every build still being
+    watched is parked on an approval, stops and exits 6, naming the approve command;
+    ``--through-approvals`` keeps polling instead. A build that can't be looked up exits 5.
     """
     ado_ctx = make_ado_context(ctx)
     watch_results = cmd_builds_watch(
@@ -314,6 +326,7 @@ def cli_builds_watch(
         interval=watch_interval,
         timeout_minutes=watch_timeout,
         quiet=ctx.json_mode,
+        through_approvals=through_approvals,
     )
     report_watch(watch_results, as_json=ctx.json_mode)
     if code := watch_exit_code(watch_results):
@@ -325,15 +338,24 @@ def cli_builds_wait(
     *,
     watch_interval: WatchIntervalParam = DEFAULT_WATCH_INTERVAL,
     watch_timeout: WatchTimeoutParam = DEFAULT_WATCH_TIMEOUT,
+    through_approvals: ThroughApprovalsParam = False,
     ctx: AdoCliContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
     """Wait for whole builds to finish, then print each result and any failing steps.
 
-    Exits 0 only if every build succeeded. Progress goes to stderr, the result table
-    (or ``--json``) to stdout. To follow a single stage instead, use ``builds watch``.
+    Exits 0 only if every build succeeded. Once every unfinished build is parked on an
+    approval, stops and exits 6 (status ``awaiting_approval``); ``--through-approvals`` keeps
+    polling instead. Progress goes to stderr, the result table (or ``--json``) to stdout.
+    To follow a single stage instead, use ``builds watch``.
     """
     ado_ctx = make_ado_context(ctx)
-    records = cmd_builds_wait(ado_ctx, build_ids, interval=watch_interval, timeout_minutes=watch_timeout)
+    records = cmd_builds_wait(
+        ado_ctx,
+        build_ids,
+        interval=watch_interval,
+        timeout_minutes=watch_timeout,
+        through_approvals=through_approvals,
+    )
     report_wait(records, as_json=ctx.json_mode)
     if code := wait_exit_code(records):
         sys.exit(code)
@@ -366,6 +388,7 @@ def cli_builds_retry_stage(
     watch: WatchParam = False,
     watch_interval: WatchIntervalParam = DEFAULT_WATCH_INTERVAL,
     watch_timeout: WatchTimeoutParam = DEFAULT_WATCH_TIMEOUT,
+    through_approvals: ThroughApprovalsParam = False,
     ctx: AdoCliContextParam = DEFAULT_CLI_CONTEXT,
 ) -> None:
     """Re-run a stage (default prod) on completed builds, selected by ID or tag/PR.
@@ -374,7 +397,8 @@ def cli_builds_retry_stage(
     ``Selection`` group's validator during parsing, before this function runs.
 
     With ``--watch``, polls each requeued build's stage until it reaches a terminal
-    state (succeeded/failed/canceled) or the timeout is reached.
+    state (succeeded/failed/canceled), every build is parked on an approval (exit 6;
+    ``--through-approvals`` keeps polling), or the timeout is reached.
     """
     ado_ctx = make_ado_context(ctx, announce=True)
     refs = fetch_build_refs(ado_ctx, build) if build else resolve_tag_selection(ado_ctx, tag=tag, prs=pr, branch=branch)
@@ -389,4 +413,5 @@ def cli_builds_retry_stage(
         watch=watch,
         watch_interval=watch_interval,
         watch_timeout=watch_timeout,
+        through_approvals=through_approvals,
     )

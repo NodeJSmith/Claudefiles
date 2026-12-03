@@ -3,7 +3,8 @@
 ``cmd_builds_watch`` follows one stage, reusing the stage-polling infrastructure from
 ``retry_stage`` for raw build IDs (post-approve watching, where there are no
 pre-existing RetryRecord objects). ``cmd_builds_wait`` follows the whole build and,
-when it fails, names the steps that failed.
+when it fails, names the steps that failed. Both stop once every build they're still
+following is parked on an approval, unless told to poll through approvals.
 """
 
 import sys
@@ -20,11 +21,13 @@ from ado_api.commands.retry_stage import (
     RetryRecord,
     RetryStatus,
     WatchRecord,
+    WatchResult,
+    approval_hint,
     fetch_build_refs,
     watch_stages,
 )
-from ado_api.commands.superseded import pending_gate_stage
-from ado_api.exit_codes import EXIT_API_ERROR, EXIT_FAILURE
+from ado_api.commands.superseded import parked_gate_stage
+from ado_api.exit_codes import EXIT_API_ERROR, EXIT_AWAITING_APPROVAL, EXIT_FAILURE
 from ado_api.formatting import Record, json_output, print_table
 
 _WAIT_HEADERS = ("BUILD", "PIPELINE", "STATUS", "RESULT", "FAILED_STEPS")
@@ -33,6 +36,7 @@ _UNRECOVERABLE_HTTP_CODES = frozenset({401, 403, 404})
 # The statuses wait records when ADO never told it the build's state.
 LOOKUP_FAILED = "lookup_failed"
 UNKNOWN = "unknown"
+AWAITING_APPROVAL = WatchResult.AWAITING_APPROVAL.value
 _UNREADABLE_WAIT_STATUSES = frozenset({LOOKUP_FAILED, UNKNOWN})
 
 
@@ -48,14 +52,16 @@ class BuildWaitRecord(Record):
     """One build's state when ``wait`` stopped following it.
 
     ``status`` is ADO's build status: ``completed`` unless the wait timed out,
-    ``lookup_failed`` after a 401/403/404 or repeated lookup errors, or ``unknown`` if
-    every lookup of the build failed. ``result`` is set once completed.
+    ``awaiting_approval`` when it stopped because the build is parked on an approval (at
+    ``approval_stage``), ``lookup_failed`` after a 401/403/404 or repeated lookup errors, or
+    ``unknown`` if every lookup of the build failed. ``result`` is set once completed.
     """
 
     build_id: int
     pipeline_name: str
     status: str
     result: str | None = None
+    approval_stage: str | None = None
     failed_steps: list[FailedStep] = []
 
     @property
@@ -71,19 +77,51 @@ def cmd_builds_watch(
     interval: int = DEFAULT_WATCH_INTERVAL,
     timeout_minutes: int = DEFAULT_WATCH_TIMEOUT,
     quiet: bool = False,
+    through_approvals: bool = False,
 ) -> list[WatchRecord]:
-    """Watch *build_ids*' stage through to a terminal state.
+    """Watch *build_ids*' stage through to a terminal state, or until every one is parked on an approval.
 
-    Returns watch results. Output formatting and exit-code decisions are the
-    caller's responsibility.
+    A build that couldn't be looked up comes back as an ``error`` record. Output formatting and
+    exit-code decisions are the caller's responsibility.
     """
-    refs = fetch_build_refs(ctx, build_ids)
+    return watch_builds(
+        ctx,
+        {build_id: stage for build_id in build_ids},
+        interval=interval,
+        timeout_minutes=timeout_minutes,
+        quiet=quiet,
+        through_approvals=through_approvals,
+    )
 
+
+def watch_builds(
+    ctx: AdoContext,
+    stages: dict[int, str],
+    *,
+    interval: int = DEFAULT_WATCH_INTERVAL,
+    timeout_minutes: int = DEFAULT_WATCH_TIMEOUT,
+    quiet: bool = False,
+    through_approvals: bool = False,
+) -> list[WatchRecord]:
+    """Watch each build in *stages* at its own stage; see ``cmd_builds_watch``."""
+    refs = fetch_build_refs(ctx, list(stages))
+    unresolved = [
+        WatchRecord(
+            build_id=ref.build_id,
+            pipeline_name=ref.pipeline_name,
+            stage=stages[ref.build_id],
+            result=WatchResult.ERROR,
+            stage_state="error",
+            stage_result="build lookup failed",
+        )
+        for ref in refs
+        if not ref.resolved
+    ]
     executed = [
         RetryRecord(
             build_id=ref.build_id,
             pipeline_name=ref.pipeline_name,
-            stage=stage,
+            stage=stages[ref.build_id],
             status=RetryStatus.QUEUED,
         )
         for ref in refs
@@ -91,16 +129,17 @@ def cmd_builds_watch(
     ]
 
     if not executed:
-        print("No builds to watch.", file=sys.stderr)
-        return []
+        if not unresolved:
+            print("No builds to watch.", file=sys.stderr)
+        return unresolved
 
-    return watch_stages(
+    return unresolved + watch_stages(
         ctx,
         executed,
-        stage,
         interval=interval,
         timeout_minutes=timeout_minutes,
         quiet=quiet,
+        through_approvals=through_approvals,
     )
 
 
@@ -141,9 +180,9 @@ def _wait_record(ctx: AdoContext, build: dict[str, Any]) -> BuildWaitRecord:
 
 
 def _gate_stage_or_none(ctx: AdoContext, build_id: int) -> str | None:
-    """The stage whose approval the build is waiting on; None if none, or if the lookup fails."""
+    """The stage whose approval the build is parked on; None if none, if a job is running, or if the lookup fails."""
     try:
-        return pending_gate_stage(ctx, build_id)
+        return parked_gate_stage(ctx, build_id)
     except AdoApiError:
         return None
 
@@ -155,19 +194,22 @@ def cmd_builds_wait(
     interval: int = DEFAULT_WATCH_INTERVAL,
     timeout_minutes: int = DEFAULT_WATCH_TIMEOUT,
     quiet: bool = False,
+    through_approvals: bool = False,
 ) -> list[BuildWaitRecord]:
-    """Poll each build until it completes or the timeout passes.
+    """Poll each build until it completes, the timeout passes, or every unfinished one is parked on an approval.
 
-    Builds still running at the deadline come back with their in-progress status.
-    Lookups that error are retried on the next poll, so a transient API failure
-    doesn't end the wait. A 401/403/404, or ``MAX_CONSECUTIVE_FAILURES`` failed lookups of one
-    build in a row (a bad PAT can answer with an HTML page and no status), ends it as ``lookup_failed``.
-    Output and exit codes are the caller's responsibility.
+    Builds still running at the deadline come back with their in-progress status, and builds
+    parked on an approval as ``awaiting_approval``, since they won't move until a person
+    approves them; *through_approvals* keeps polling them instead. Lookups that error are
+    retried on the next poll, so a transient API failure doesn't end the wait. A 401/403/404, or
+    ``MAX_CONSECUTIVE_FAILURES`` failed lookups of one build in a row (a bad PAT can answer with an
+    HTML page and no status), ends it as ``lookup_failed``. Output and exit codes are the caller's
+    responsibility.
     """
     pending = list(dict.fromkeys(build_ids))
     done: dict[int, BuildWaitRecord] = {}
     last: dict[int, BuildWaitRecord] = {}
-    gated: set[int] = set()
+    gates: dict[int, str | None] = {}
     failures: dict[int, int] = {}
     deadline = time.monotonic() + timeout_minutes * 60
 
@@ -183,6 +225,8 @@ def cmd_builds_wait(
                 try:
                     record = _wait_record(ctx, _get_build(ctx, build_id))
                 except AdoApiError as exc:
+                    # What the build was waiting on is unknown until it's read again.
+                    gates.pop(build_id, None)
                     failures[build_id] = failures.get(build_id, 0) + 1
                     give_up = (
                         exc.status_code in _UNRECOVERABLE_HTTP_CODES or failures[build_id] >= MAX_CONSECUTIVE_FAILURES
@@ -196,21 +240,21 @@ def cmd_builds_wait(
                 failures.pop(build_id, None)
                 if not quiet and build_id not in last and record.status != "completed":
                     print(f"  {record.pipeline_name} ({build_id}): {record.status}", file=sys.stderr)
-                if not quiet and record.status != "completed" and build_id not in gated:
-                    stage = _gate_stage_or_none(ctx, build_id)
-                    if stage is not None:
-                        gated.add(build_id)
-                        print(
-                            f"  {record.pipeline_name} ({build_id}): waiting on approval at {stage};"
-                            f" approve with `ado-api builds approve -b {build_id}`",
-                            file=sys.stderr,
-                        )
                 last[build_id] = record
                 if record.status == "completed":
                     done[build_id] = record
                     if not quiet:
                         print(f"  {record.pipeline_name} ({build_id}): {record.result}", file=sys.stderr)
+                    continue
+                gate = _gate_stage_or_none(ctx, build_id)
+                if gate is not None and gates.get(build_id) != gate and not quiet:
+                    print(f"  {record.pipeline_name} ({build_id}): {approval_hint(build_id, gate)}", file=sys.stderr)
+                gates[build_id] = gate
             pending = [b for b in pending if b not in done]
+            if not through_approvals and pending and all(b in last and gates.get(b) for b in pending):
+                for b in pending:
+                    done[b] = last[b].model_copy(update={"status": AWAITING_APPROVAL, "approval_stage": gates[b]})
+                break
             if not pending or time.monotonic() + interval > deadline:
                 break
             time.sleep(interval)
@@ -224,11 +268,13 @@ def cmd_builds_wait(
 
 
 def wait_exit_code(records: list[BuildWaitRecord]) -> int:
-    """5 if a build couldn't be read, 1 if any build didn't succeed, else 0."""
+    """5 if a build couldn't be read, 1 if a build didn't succeed, 6 if one is awaiting approval, else 0."""
     if any(r.status in _UNREADABLE_WAIT_STATUSES for r in records):
         return EXIT_API_ERROR
-    if not all(r.succeeded for r in records):
+    if any(not r.succeeded and r.status != AWAITING_APPROVAL for r in records):
         return EXIT_FAILURE
+    if any(r.status == AWAITING_APPROVAL for r in records):
+        return EXIT_AWAITING_APPROVAL
     return 0
 
 
@@ -255,3 +301,5 @@ def report_wait(records: list[BuildWaitRecord], *, as_json: bool) -> None:
                 print(f"  {r.build_id} {step.name}: {issue}", file=sys.stderr)
         if r.failed_steps:
             print(f"  Full log: ado-api logs read {r.build_id} --failed", file=sys.stderr)
+        if r.approval_stage:
+            print(f"  {r.pipeline_name} ({r.build_id}): {approval_hint(r.build_id, r.approval_stage)}", file=sys.stderr)

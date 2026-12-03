@@ -22,6 +22,9 @@ _RESOLUTION_LABELS = {"resolved": "Resolved", "skipped": "Skipped", "failed": "F
 _LIST_HEADERS = ("ID", "TITLE", "SOURCE", "TARGET", "STATUS", "AUTHOR")
 
 _DEFAULT_TOP = 50
+# pr list --author pages through PRs this many at a time, at most this many pages.
+_AUTHOR_PAGE_SIZE = 100
+_AUTHOR_MAX_PAGES = 10
 
 # ADO rejects longer PR descriptions with a bare 400.
 MAX_DESCRIPTION_CHARS = 4000
@@ -161,6 +164,26 @@ def _matches_author(pr: dict[str, Any], author: str) -> bool:
     return author_lower in unique_name or author_lower in display_name
 
 
+def _list_by_author(ctx: AdoContext, url: str, author: str, top: int) -> list[dict[str, Any]]:
+    """Up to *top* PRs by *author*, paging newest first since ADO can't filter by name server-side.
+
+    Stops after ``_AUTHOR_MAX_PAGES`` pages so a name that matches nothing can't scan every PR.
+    """
+    matches: list[dict[str, Any]] = []
+    for page in range(_AUTHOR_MAX_PAGES):
+        page_url = f"{url}&$top={_AUTHOR_PAGE_SIZE}&$skip={page * _AUTHOR_PAGE_SIZE}"
+        batch: list[dict[str, Any]] = (call_ado_api("GET", page_url, pat=ctx.pat) or {}).get("value", [])
+        matches.extend(pr for pr in batch if _matches_author(pr, author))
+        if len(matches) >= top or len(batch) < _AUTHOR_PAGE_SIZE:
+            return matches[:top]
+    print(
+        f"Searched the newest {_AUTHOR_MAX_PAGES * _AUTHOR_PAGE_SIZE} PRs for '{author}';"
+        " older ones weren't checked. Narrow with --source/--target or --repo.",
+        file=sys.stderr,
+    )
+    return matches
+
+
 def cmd_pr_list(
     ctx: AdoContext,
     *,
@@ -172,17 +195,17 @@ def cmd_pr_list(
     as_json: bool = False,
 ) -> None:
     """List pull requests for the repository (or the whole project with no repo), optionally by source/target branch."""
-    url = f"{_pr_list_base_url(ctx)}?searchCriteria.status={status}&$top={top}&api-version={ADO_API_VERSION}"
+    url = f"{_pr_list_base_url(ctx)}?searchCriteria.status={status}&api-version={ADO_API_VERSION}"
     if source:
         url += f"&searchCriteria.sourceRefName={branch_ref_query(source)}"
     if target:
         url += f"&searchCriteria.targetRefName={branch_ref_query(target)}"
 
-    data = call_ado_api("GET", url, pat=ctx.pat)
-    prs: list[dict[str, Any]] = data.get("value", [])
-
-    if author is not None:
-        prs = [pr for pr in prs if _matches_author(pr, author)]
+    if author is None:
+        data = call_ado_api("GET", f"{url}&$top={top}", pat=ctx.pat)
+        prs: list[dict[str, Any]] = data.get("value", [])
+    else:
+        prs = _list_by_author(ctx, url, author, top)
 
     if as_json:
         json_output([_pr_to_dict(ctx, pr) for pr in prs])

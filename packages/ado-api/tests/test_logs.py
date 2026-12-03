@@ -179,6 +179,34 @@ class TestLogsReadFailedSelector:
         assert "Lint" not in out
 
 
+class TestLogsReadEmptySelection:
+    """A selection that matches nothing still prints a JSON document under --json."""
+
+    @patch("ado_api.commands.logs._build_state", return_value="succeeded")
+    @patch("ado_api.commands.logs.fetch_timeline")
+    def test_failed_on_succeeded_build_prints_empty_list(
+        self, mock_fetch: MagicMock, _mock_state: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mock_fetch.return_value = [_make_timeline_record(order=1, name="Good", result="succeeded")]
+
+        cmd_logs_read(FAKE_CTX, 100, failed=True, as_json=True)
+
+        captured = capsys.readouterr()
+        assert json.loads(captured.out) == []
+        assert "No failed steps" in captured.err
+
+    @patch("ado_api.commands.logs._build_state", return_value="succeeded")
+    @patch("ado_api.commands.logs.fetch_timeline")
+    def test_text_mode_prints_nothing_to_stdout(
+        self, mock_fetch: MagicMock, _mock_state: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mock_fetch.return_value = [_make_timeline_record(order=1, name="Good", result="succeeded")]
+
+        cmd_logs_read(FAKE_CTX, 100, failed=True)
+
+        assert capsys.readouterr().out == ""
+
+
 class TestLogsReadLogIdSelector:
     """logs read --log-id — exact-match escape hatch."""
 

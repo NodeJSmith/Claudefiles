@@ -1,8 +1,11 @@
 """Release approval operations — list pending and approve by build ID.
 
-Uses the Pipelines Approvals API (``/_apis/pipelines/approvals``) to fetch
-pending approvals and approve them.  Build IDs are mapped to approval IDs
-internally so users never need to know approval IDs.
+Uses the Pipelines Approvals API (``/_apis/pipelines/approvals``) to list pending
+approvals and approve them. That list holds only the project's newest
+``APPROVALS_WINDOW`` approvals in any state, with no way to page past them, so
+approving finds a build's approval from its own timeline instead, where each
+``Checkpoint.Approval`` record's ID is the approval ID. Users never need to know
+approval IDs.
 
 ADO API quirk: re-approving an already-approved item returns HTTP 500 instead
 of 409/200.  When a 500 is received, we verify via GET whether the approval
@@ -18,35 +21,70 @@ from typing import Any, Literal
 from ado_api.tags import pr_tag_variants
 
 from ado_api.az_client import ADO_API_VERSION, AdoApiError, AdoContext, call_ado_api
-from ado_api.commands.builds import SHORT_SHA_LEN, cancel_build, list_builds
+from ado_api.commands.builds import SHORT_SHA_LEN, cancel_build, fetch_timeline, list_builds
 from ado_api.commands.gate import REQUIRED_APPROVALS, GateStatus, gate_statuses
 from ado_api.commands.retry_stage import DEFAULT_STAGE
 from ado_api.commands.superseded import (
     AncestryCheck,
     BuildCommit,
+    StageApproval,
     Supersession,
     ado_is_ancestor,
     find_superseded,
     latest_prod_deploy,
+    pending_approvals,
     pending_gate_stage,
 )
 from ado_api.exit_codes import EXIT_API_ERROR, EXIT_FAILURE
-from ado_api.formatting import Record, camel_keys, json_output, parse_ado_timestamp, print_result, print_table
+from ado_api.formatting import (
+    Record,
+    camel_keys,
+    format_local_time,
+    json_output,
+    parse_ado_timestamp,
+    print_result,
+    print_table,
+)
 from ado_api.prompt import confirm_or_exit
 
 # Recent builds of one pipeline searched for its latest prod deploy.
 _PROD_HISTORY_TOP = 50
+# The approvals list returns only the project's newest this-many approvals, in any state, and can't be paged.
+APPROVALS_WINDOW = 250
 
 
 def _approvals_url(ctx: AdoContext) -> str:
     return f"{ctx.config.base_url}/_apis/pipelines/approvals?api-version={ADO_API_VERSION}"
 
 
-def _get_pending_approvals(ctx: AdoContext) -> list[dict[str, Any]]:
-    """Fetch all pending pipeline approvals."""
+def _get_pending_approvals(ctx: AdoContext, *, note_window: bool = False) -> list[dict[str, Any]]:
+    """Fetch the pending approvals among the project's newest ``APPROVALS_WINDOW``.
+
+    With *note_window*, says on stderr when that window is full, since older pending approvals are then missing.
+    """
     url = _approvals_url(ctx) + "&state=pending&$expand=steps"
     data = call_ado_api("GET", url, pat=ctx.pat) or {}
+    if note_window:
+        _note_full_window(ctx)
     return data.get("value", [])
+
+
+def _note_full_window(ctx: AdoContext) -> None:
+    """Warn when ADO's approvals list is at its cap, naming how far back it reaches."""
+    try:
+        recent = (call_ado_api("GET", _approvals_url(ctx) + "&state=all", pat=ctx.pat) or {}).get("value", [])
+    except AdoApiError as exc:
+        print(f"Warning: couldn't check whether older pending approvals are missing: {exc}", file=sys.stderr)
+        return
+    if len(recent) < APPROVALS_WINDOW:
+        return
+    oldest = min((a.get("createdOn") or "" for a in recent), default="")
+    print(
+        f"Note: ADO lists only the project's newest {APPROVALS_WINDOW} approvals, back to {format_local_time(oldest)},"
+        " so a build waiting on an older approval is missing here."
+        " Check one with: ado-api builds approve -b <build> --dry-run",
+        file=sys.stderr,
+    )
 
 
 def _build_approval_map(approvals: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
@@ -181,7 +219,7 @@ def cmd_builds_approve_list(
 ) -> None:
     """List pending pipeline approvals with build context."""
     print("Fetching pending approvals...", file=sys.stderr)
-    approvals = _get_pending_approvals(ctx)
+    approvals = _get_pending_approvals(ctx, note_window=True)
 
     if not approvals:
         if as_json:
@@ -378,11 +416,15 @@ def _prod_refusal(build: BuildCommit, history: list[dict[str, Any]], is_ancestor
 
 
 def _approval_refusals(
-    ctx: AdoContext, approval_map: dict[int, dict[str, Any]], requested: list[int]
+    ctx: AdoContext, pending_by_build: dict[int, dict[str, Any]], requested: list[int]
 ) -> dict[int, Refusal]:
-    """Refusals for the *requested* builds: a newer build is waiting or already in prod, or that can't be checked."""
+    """Refusals for the *requested* builds: a newer build is waiting or already in prod, or that can't be checked.
+
+    *requested* builds are looked up along with *pending_by_build*'s, since an approval older than
+    the approvals list's window isn't in it.
+    """
     try:
-        builds = _get_builds_by_id(ctx, list(approval_map))
+        builds = _get_builds_by_id(ctx, list({*pending_by_build, *requested}))
     except AdoApiError as exc:
         return {bid: _unverified(f"build lookup failed: {exc}") for bid in requested}
     by_id = {b["id"]: BuildCommit.from_api(b) for b in builds}
@@ -442,7 +484,7 @@ def cmd_builds_cancel_superseded(
 ) -> None:
     """Cancel builds waiting at *stage*'s approval that a newer build of the same pipeline supersedes."""
     print("Fetching pending approvals...", file=sys.stderr)
-    approval_map = _build_approval_map(_get_pending_approvals(ctx))
+    approval_map = _build_approval_map(_get_pending_approvals(ctx, note_window=True))
     builds = _get_builds_by_id(ctx, list(approval_map))
     supersession = find_superseded_pending(ctx, builds, stage=stage)
     superseded = supersession.superseded
@@ -524,7 +566,7 @@ def format_approve_summary(details: list[dict[str, Any]]) -> str:
     if counts["already_approved"]:
         parts.append(f"Already approved: {counts['already_approved']}")
     if counts["refused"]:
-        parts.append(f"Refused (newer build): {counts['refused']}")
+        parts.append(f"Refused: {counts['refused']}")
     if counts["unverified"]:
         parts.append(f"Refused as unverified: {counts['unverified']}")
     if counts["failed"]:
@@ -532,83 +574,138 @@ def format_approve_summary(details: list[dict[str, Any]]) -> str:
     return ", ".join(parts)
 
 
+def _pick_approval(approvals: list[StageApproval], stage: str | None) -> StageApproval | str:
+    """The approval at *stage* among a build's pending *approvals*, or why there isn't exactly one to pick.
+
+    With no *stage*, the build's only gate is picked, and a build waiting at several is refused.
+    """
+    stages = list(dict.fromkeys(a.stage for a in approvals))
+    if stage is None:
+        if len(stages) > 1:
+            return f"it's waiting on approvals at {', '.join(stages)}; pass --stage to pick one"
+        return approvals[0]
+    match = next((a for a in approvals if a.stage == stage), None)
+    return match or f"it has no pending approval at {stage}, only at {', '.join(stages)}"
+
+
+def _plan_approvals(
+    ctx: AdoContext, build_ids: list[int], stage: str | None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Find each build's approval for *stage* from its timeline: ``(to_approve, not_approvable)``.
+
+    The timeline finds an approval however many newer approvals the project has, which the
+    project-wide approvals list doesn't. With no *stage*, a build waiting at one gate is approved
+    there and one waiting at several is refused. A build with no pending approval, or that has
+    completed, is left out with a warning, since a PR's builds include ones that never wait. One
+    ADO doesn't return comes back ``refused``, and one whose timeline can't be read ``failed``.
+    """
+    builds = {b["id"]: b for b in _get_builds_by_id(ctx, build_ids)}
+    to_approve: list[dict[str, Any]] = []
+    not_approvable: list[dict[str, Any]] = []
+    for bid in dict.fromkeys(build_ids):
+        build = builds.get(bid)
+        if build is None:
+            reason = "ADO didn't return it"
+            not_approvable.append({"build_id": bid, "pipeline_name": "?", "status": "refused", "reason": reason})
+            print(f"Refusing build {bid}: {reason}.", file=sys.stderr)
+            continue
+        item = {
+            "build_id": bid,
+            "pipeline_name": (build.get("definition") or {}).get("name", "Unknown"),
+            "project": ctx.config.project,
+        }
+        if build.get("status") == "completed":
+            print(f"Warning: No pending approval found for build {bid} (it has completed)", file=sys.stderr)
+            continue
+        try:
+            approvals = pending_approvals(fetch_timeline(ctx, bid))
+        except AdoApiError as exc:
+            not_approvable.append({**item, "status": "failed", "error": f"timeline lookup failed: {exc}"})
+            print(f"Failed build {bid} ({item['pipeline_name']}): timeline lookup failed: {exc}", file=sys.stderr)
+            continue
+        if not approvals:
+            print(f"Warning: No pending approval found for build {bid}", file=sys.stderr)
+            continue
+        approval = _pick_approval(approvals, stage)
+        if isinstance(approval, str):
+            not_approvable.append({**item, "status": "refused", "reason": approval})
+            print(f"Refusing build {bid} ({item['pipeline_name']}): {approval}.", file=sys.stderr)
+            continue
+        to_approve.append({**item, "stage": approval.stage, "approval_id": approval.approval_id})
+    return to_approve, not_approvable
+
+
 def cmd_builds_approve(
     ctx: AdoContext,
     build_ids: list[int],
     *,
+    stage: str | None = None,
     yes: bool = False,
     dry_run: bool = False,
     as_json: bool = False,
     quiet: bool = False,
     force: bool = False,
 ) -> list[dict[str, Any]]:
-    """Approve pending approvals for the given build IDs.
+    """Approve each build's pending approval at *stage*, or its only one when *stage* is None.
 
-    A build is refused (status ``refused``) when a newer build of its pipeline is also waiting
-    at the prod gate or is what prod already runs, since approving it rolls prod back, and
-    (status ``unverified``) when that can't be checked. *force* approves it anyway.
+    A build waiting at several gates with no *stage*, or with none at *stage*, is refused. So is
+    (status ``refused``) a prod approval that a newer build of its pipeline, waiting at the prod gate
+    or already in prod, supersedes, since approving it rolls prod back, and (status ``unverified``)
+    one where that can't be checked. *force* approves those last two anyway.
     Returns the details list of all attempted approvals (with status per build).
     When *quiet* is True, suppresses JSON/summary output — the caller is
     responsible for emitting a composed payload (e.g. when composing with --watch).
     """
-    print("Fetching pending approvals...", file=sys.stderr)
-    approvals = _get_pending_approvals(ctx)
-    approval_map = _build_approval_map(approvals)
+    print("Reading the builds' approvals...", file=sys.stderr)
+    to_approve, not_approvable = _plan_approvals(ctx, build_ids, stage)
 
-    # Map requested build IDs to approval records
-    to_approve: list[dict[str, Any]] = []
-    for bid in build_ids:
-        approval = approval_map.get(bid)
-        if not approval:
-            print(f"Warning: No pending approval found for build {bid}", file=sys.stderr)
-            continue
-        to_approve.append(
-            {
-                "build_id": bid,
-                "approval_id": approval["id"],
-                "pipeline_name": approval.get("pipeline", {}).get("name", "Unknown"),
-                "project": ctx.config.project,
-            }
-        )
-
-    if not to_approve:
+    if not to_approve and not not_approvable:
         if as_json and not quiet:
             json_output([])
         elif not as_json:
             print("No matching pending approvals found.", file=sys.stderr)
         return []
 
-    refused: list[dict[str, Any]] = []
-    if not force:
-        refusals = _approval_refusals(ctx, approval_map, [item["build_id"] for item in to_approve])
-        refused = [
+    not_approved: list[dict[str, Any]] = list(not_approvable)
+    # The guard compares against prod, so it only judges approvals of the prod gate.
+    guarded = [item["build_id"] for item in to_approve if item["stage"] == DEFAULT_STAGE]
+    if guarded and not force:
+        # Builds with a pending approval, among which a newer build of the same pipeline may wait at prod.
+        pending_by_build = _build_approval_map(_get_pending_approvals(ctx))
+        refusals = _approval_refusals(ctx, pending_by_build, guarded)
+        guard_refused = [
             {**item, **refusals[item["build_id"]].model_dump(exclude_none=True)}
             for item in to_approve
             if item["build_id"] in refusals
         ]
-        for item in refused:
+        for item in guard_refused:
             print(
                 f"Refusing build {item['build_id']} ({item['pipeline_name']}): {item['reason']}."
                 " Pass --force to approve it anyway.",
                 file=sys.stderr,
             )
+        not_approved += guard_refused
         to_approve = [item for item in to_approve if item["build_id"] not in refusals]
 
     if to_approve and not as_json:
-        print_table([(str(i["build_id"]), i["pipeline_name"]) for i in to_approve], headers=("BUILD", "PIPELINE"))
+        print_table(
+            [(str(i["build_id"]), i["pipeline_name"], i["stage"]) for i in to_approve],
+            headers=("BUILD", "PIPELINE", "STAGE"),
+        )
+    at_stages = ", ".join(dict.fromkeys(i["stage"] for i in to_approve))
     if dry_run:
-        print(f"\nDry run: would approve {len(to_approve)} build(s).", file=sys.stderr)
-        details = [*refused, *({**item, "status": "planned"} for item in to_approve)]
+        print(f"\nDry run: would approve {len(to_approve)} build(s) at {at_stages or '-'}.", file=sys.stderr)
+        details = [*not_approved, *({**item, "status": "planned"} for item in to_approve)]
         if as_json and not quiet:
             json_output([camel_keys(d) for d in details])
         if not quiet and (code := approve_exit_code(details)):
             sys.exit(code)
         return details
     if to_approve:
-        confirm_or_exit(f"Approve {len(to_approve)} build(s)?", yes=yes)
+        confirm_or_exit(f"Approve {len(to_approve)} build(s) at {at_stages}?", yes=yes)
 
     # Execute approvals, continuing on error
-    details: list[dict[str, Any]] = list(refused)
+    details: list[dict[str, Any]] = list(not_approved)
     failed_ids: list[int] = []
 
     for item in to_approve:
@@ -616,7 +713,9 @@ def cmd_builds_approve(
             status = _approve_one(ctx, item["approval_id"])
             details.append({**item, "status": status})
             label = "Already approved" if status == "already_approved" else "Approved"
-            print_result(f"{label} build {item['build_id']} ({item['pipeline_name']})", as_json=as_json)
+            print_result(
+                f"{label} build {item['build_id']} ({item['pipeline_name']}) at {item['stage']}", as_json=as_json
+            )
         except AdoApiError as exc:
             failed_ids.append(item["build_id"])
             details.append({**item, "status": "failed", "error": str(exc)})
@@ -636,8 +735,9 @@ def cmd_builds_approve(
             for fid in failed_ids:
                 f.write(f"{fid}\n")
             print(f"\nFailed build IDs written to: {f.name}", file=sys.stderr)
+            stage_flag = f" --stage {stage}" if stage else ""
             print(
-                f"Retry with: ado-api builds approve -b {' '.join(str(fid) for fid in failed_ids)} --yes",
+                f"Retry with: ado-api builds approve -b {' '.join(str(fid) for fid in failed_ids)}{stage_flag} --yes",
                 file=sys.stderr,
             )
     if not quiet and (code := approve_exit_code(details)):

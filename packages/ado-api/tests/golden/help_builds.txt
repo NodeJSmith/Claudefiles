@@ -3,7 +3,7 @@ Usage: ado-api builds COMMAND [OPTIONS]
 Build operations
 
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
-│ approve            List or approve pending release approvals (defaults to the prod stage).       │
+│ approve            List or approve pending release approvals.                                    │
 │ cancel             Cancel builds by ID.                                                          │
 │ cancel-by-tag      Cancel every in-progress build carrying a tag.                                │
 │ cancel-superseded  Cancel builds waiting at a stage's approval (default prod) that a newer build │

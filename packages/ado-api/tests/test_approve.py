@@ -7,9 +7,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 from ado_api.az_client import AdoApiError, AdoConfig, AdoContext
 from ado_api.commands.approve import (
+    APPROVALS_WINDOW,
+    Refusal,
     _approve_one,
     _build_approval_map,
     _format_waiting,
+    _get_pending_approvals,
     cmd_builds_approve,
     cmd_builds_approve_list,
     resolve_pr_ids_to_builds,
@@ -151,9 +154,12 @@ class TestCmdBuildsApproveList:
         cmd_builds_approve_list(_make_ctx(), as_json=True)
         assert json.loads(capsys.readouterr().out) == []
 
-    @patch("ado_api.commands.approve._get_pending_approvals", return_value=[])
+    @patch(
+        "ado_api.commands.approve._get_builds_by_id",
+        return_value=[{"id": 1001, "status": "completed", "definition": {"name": "p"}}],
+    )
     def test_no_matching_approvals_json_is_an_empty_list(
-        self, _mock_approvals: MagicMock, capsys: pytest.CaptureFixture[str]
+        self, _mock_builds: MagicMock, capsys: pytest.CaptureFixture[str]
     ) -> None:
         cmd_builds_approve(_make_ctx(), [1001], yes=True, as_json=True)
         assert json.loads(capsys.readouterr().out) == []
@@ -278,84 +284,98 @@ def test_unreadable_gate_under_json_still_prints_one_document_then_exits_5(
 @pytest.fixture
 def no_superseded_builds():
     """The supersession guard finds nothing to refuse."""
-    with patch("ado_api.commands.approve._approval_refusals", return_value={}):
+    with (
+        patch("ado_api.commands.approve._get_pending_approvals", return_value=[]),
+        patch("ado_api.commands.approve._approval_refusals", return_value={}),
+    ):
         yield
 
 
-@pytest.mark.usefixtures("no_superseded_builds")
+def _timeline(*gates: tuple[str, str, str]) -> list[dict]:
+    """Timeline records with a Stage → Checkpoint → Checkpoint.Approval chain per (stage, approval id, state)."""
+    records: list[dict] = []
+    for stage, approval_id, state in gates:
+        records += [
+            {"id": f"s-{stage}", "type": "Stage", "identifier": stage, "state": "pending"},
+            {"id": f"c-{stage}", "parentId": f"s-{stage}", "type": "Checkpoint", "state": "inProgress"},
+            {"id": approval_id, "parentId": f"c-{stage}", "type": "Checkpoint.Approval", "state": state},
+        ]
+    return records
+
+
+@pytest.fixture
+def builds_at_gates():
+    """Builds 1001 and 1002, in progress, each waiting at the prod gate unless a test sets other timelines."""
+    timelines = {
+        1001: _timeline(("prod", "approval-1", "inProgress")),
+        1002: _timeline(("prod", "approval-2", "inProgress")),
+    }
+    builds = [
+        {"id": 1001, "status": "inProgress", "definition": {"name": "pipeline-a"}},
+        {"id": 1002, "status": "inProgress", "definition": {"name": "pipeline-b"}},
+    ]
+    with (
+        patch("ado_api.commands.approve._get_builds_by_id", return_value=builds),
+        patch("ado_api.commands.approve.fetch_timeline", side_effect=lambda _ctx, bid: timelines[bid]),
+    ):
+        yield timelines
+
+
+@pytest.mark.usefixtures("no_superseded_builds", "builds_at_gates")
 class TestCmdBuildsApprove:
     """Approve by build ID command."""
 
-    @patch("ado_api.commands.approve._approve_one")
-    @patch("ado_api.commands.approve._get_pending_approvals")
-    def test_approve_by_build_id(
-        self,
-        mock_approvals: MagicMock,
-        mock_approve_one: MagicMock,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        mock_approvals.return_value = [
-            {
-                "id": "approval-abc",
-                "pipeline": {
-                    "name": "deploy-prod",
-                    "owner": {"_links": {"self": {"href": "https://dev.azure.com/org/proj/_apis/build/builds/1001"}}},
-                },
-            }
-        ]
-        mock_approve_one.return_value = "approved"
-        ctx = _make_ctx()
-        cmd_builds_approve(ctx, [1001], yes=True)
+    @patch("ado_api.commands.approve._approve_one", return_value="approved")
+    def test_approve_by_build_id(self, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
+        cmd_builds_approve(_make_ctx(), [1001], yes=True)
+
+        mock_approve_one.assert_called_once_with(_make_ctx(), "approval-1")
         output = capsys.readouterr().out
-        assert "Approved" in output
-        assert "1001" in output
+        assert "Approved build 1001 (pipeline-a) at prod" in output
+
+    @patch("ado_api.commands.approve._approve_one", return_value="approved")
+    def test_finds_an_approval_the_project_list_leaves_out(self, mock_approve_one: MagicMock) -> None:
+        """The project-wide list caps at the newest 250 approvals; the build's timeline still has it."""
+        cmd_builds_approve(_make_ctx(), [1001], yes=True)
+
+        mock_approve_one.assert_called_once_with(_make_ctx(), "approval-1")
 
     @patch("ado_api.commands.approve._approve_one")
-    @patch("ado_api.commands.approve._get_pending_approvals")
     def test_no_matching_approval(
-        self,
-        mock_approvals: MagicMock,
-        _mock_approve_one: MagicMock,
-        capsys: pytest.CaptureFixture[str],
+        self, mock_approve_one: MagicMock, builds_at_gates: dict, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        mock_approvals.return_value = []
-        ctx = _make_ctx()
-        cmd_builds_approve(ctx, [9999], yes=True)
+        builds_at_gates[1001] = _timeline(("prod", "approval-1", "completed"))
+
+        cmd_builds_approve(_make_ctx(), [1001], yes=True)
+
         output = capsys.readouterr()
         assert "No matching" in output.err
-        assert "Warning" in output.err
+        assert "Warning: No pending approval found for build 1001" in output.err
+        mock_approve_one.assert_not_called()
+
+    @patch("ado_api.commands.approve.fetch_timeline")
+    @patch("ado_api.commands.approve._approve_one")
+    @patch(
+        "ado_api.commands.approve._get_builds_by_id",
+        return_value=[{"id": 1001, "status": "completed", "definition": {"name": "pipeline-a"}}],
+    )
+    def test_completed_build_is_not_looked_up(
+        self, _mock_builds: MagicMock, mock_approve_one: MagicMock, mock_timeline: MagicMock
+    ) -> None:
+        cmd_builds_approve(_make_ctx(), [1001], yes=True)
+
+        mock_timeline.assert_not_called()
+        mock_approve_one.assert_not_called()
 
     @patch("ado_api.commands.approve._approve_one")
-    @patch("ado_api.commands.approve._get_pending_approvals")
     def test_continue_on_error_with_summary(
-        self,
-        mock_approvals: MagicMock,
-        mock_approve_one: MagicMock,
-        capsys: pytest.CaptureFixture[str],
+        self, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        mock_approvals.return_value = [
-            {
-                "id": "approval-1",
-                "pipeline": {
-                    "name": "pipeline-a",
-                    "owner": {"_links": {"self": {"href": "https://dev.azure.com/org/proj/_apis/build/builds/1001"}}},
-                },
-            },
-            {
-                "id": "approval-2",
-                "pipeline": {
-                    "name": "pipeline-b",
-                    "owner": {"_links": {"self": {"href": "https://dev.azure.com/org/proj/_apis/build/builds/1002"}}},
-                },
-            },
-        ]
-        mock_approve_one.side_effect = [
-            "approved",
-            AdoApiError("ADO API PATCH ... failed (403): Forbidden"),
-        ]
-        ctx = _make_ctx()
+        mock_approve_one.side_effect = ["approved", AdoApiError("ADO API PATCH ... failed (403): Forbidden")]
+
         with pytest.raises(SystemExit) as exc_info:
-            cmd_builds_approve(ctx, [1001, 1002], yes=True)
+            cmd_builds_approve(_make_ctx(), [1001, 1002], yes=True)
+
         assert exc_info.value.code == 5
         output = capsys.readouterr()
         assert "Approved: 1" in output.err
@@ -364,74 +384,151 @@ class TestCmdBuildsApprove:
         assert "Retry with: ado-api builds approve -b 1002 --yes" in output.err
 
     @patch("ado_api.commands.approve._approve_one")
-    @patch("ado_api.commands.approve._get_pending_approvals")
-    def test_dry_run_approves_nothing(
-        self, mock_approvals: MagicMock, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        mock_approvals.return_value = [
-            {
-                "id": "approval-1",
-                "pipeline": {
-                    "name": "pipeline-a",
-                    "owner": {"_links": {"self": {"href": "https://dev.azure.com/org/proj/_apis/build/builds/1001"}}},
-                },
-            },
-        ]
+    def test_timeline_failure_is_an_ado_failure(self, mock_approve_one: MagicMock) -> None:
+        with (
+            patch("ado_api.commands.approve.fetch_timeline", side_effect=AdoApiError("503")),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            cmd_builds_approve(_make_ctx(), [1001], yes=True)
 
+        assert exc_info.value.code == 5
+        mock_approve_one.assert_not_called()
+
+    @patch("ado_api.commands.approve._approve_one")
+    def test_dry_run_approves_nothing_and_names_the_stage(
+        self, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         details = cmd_builds_approve(_make_ctx(), [1001], dry_run=True, force=True)
 
         mock_approve_one.assert_not_called()
-        assert [d["status"] for d in details] == ["planned"]
-        assert "would approve 1 build(s)" in capsys.readouterr().err
+        assert [(d["status"], d["stage"]) for d in details] == [("planned", "prod")]
+        captured = capsys.readouterr()
+        assert "would approve 1 build(s) at prod" in captured.err
+        assert "STAGE" in captured.out
 
     @patch("builtins.input", side_effect=EOFError)
-    @patch("ado_api.commands.approve._get_pending_approvals")
-    def test_non_interactive_without_yes_aborts_on_eof(
-        self,
-        mock_approvals: MagicMock,
-        _mock_input: MagicMock,
-    ) -> None:
+    def test_non_interactive_without_yes_aborts_on_eof(self, _mock_input: MagicMock) -> None:
         """When stdin is closed (non-interactive), input() raises EOFError and we abort."""
-        mock_approvals.return_value = [
-            {
-                "id": "approval-1",
-                "pipeline": {
-                    "name": "pipeline-a",
-                    "owner": {"_links": {"self": {"href": "https://dev.azure.com/org/proj/_apis/build/builds/1001"}}},
-                },
-            },
-        ]
-        ctx = _make_ctx()
         with pytest.raises(SystemExit) as exc_info:
-            cmd_builds_approve(ctx, [1001], yes=False)
+            cmd_builds_approve(_make_ctx(), [1001], yes=False)
         assert exc_info.value.code == 1
 
     @patch("ado_api.commands.approve._approve_one")
     @patch("builtins.input", return_value="n")
-    @patch("ado_api.commands.approve._get_pending_approvals")
     def test_declined_prompt_approves_nothing_and_exits_1(
         self,
-        mock_approvals: MagicMock,
         _mock_input: MagicMock,
         mock_approve_one: MagicMock,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        mock_approvals.return_value = [
-            {
-                "id": "approval-1",
-                "pipeline": {
-                    "name": "pipeline-a",
-                    "owner": {"_links": {"self": {"href": "https://dev.azure.com/org/proj/_apis/build/builds/1001"}}},
-                },
-            },
-        ]
-
         with pytest.raises(SystemExit) as exc_info:
             cmd_builds_approve(_make_ctx(), [1001], force=True, as_json=True)
 
         assert exc_info.value.code == 1
         mock_approve_one.assert_not_called()
         assert capsys.readouterr().out == ""
+
+
+@pytest.mark.usefixtures("builds_at_gates")
+class TestSupersessionGuardIsProdOnly:
+    """The guard compares a build against prod, so it judges only prod approvals."""
+
+    @pytest.fixture(autouse=True)
+    def refuses_1001(self):
+        refusal = Refusal(status="refused", superseded_by=2000, reason="prod already runs a newer commit")
+        with (
+            patch("ado_api.commands.approve._get_pending_approvals", return_value=[]),
+            patch("ado_api.commands.approve._approval_refusals", return_value={1001: refusal}) as mock,
+        ):
+            yield mock
+
+    @patch("ado_api.commands.approve._approve_one", return_value="approved")
+    def test_non_prod_gate_is_not_guarded(
+        self, mock_approve_one: MagicMock, builds_at_gates: dict, refuses_1001: MagicMock
+    ) -> None:
+        builds_at_gates[1001] = _timeline(("reviewApply", "appr-review", "inProgress"))
+
+        cmd_builds_approve(_make_ctx(), [1001], yes=True, quiet=True)
+
+        mock_approve_one.assert_called_once_with(_make_ctx(), "appr-review")
+        refuses_1001.assert_not_called()
+
+    @patch("ado_api.commands.approve._approve_one")
+    def test_prod_gate_is_guarded(self, mock_approve_one: MagicMock) -> None:
+        details = cmd_builds_approve(_make_ctx(), [1001], yes=True, quiet=True)
+
+        mock_approve_one.assert_not_called()
+        assert [(d["status"], d["superseded_by"]) for d in details] == [("refused", 2000)]
+
+
+@pytest.mark.usefixtures("no_superseded_builds", "builds_at_gates")
+class TestApproveUnknownBuild:
+    @patch("ado_api.commands.approve._approve_one")
+    def test_build_ado_doesnt_return_is_refused(
+        self, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            cmd_builds_approve(_make_ctx(), [99999999], yes=True)
+
+        assert exc_info.value.code == 1
+        mock_approve_one.assert_not_called()
+        assert "Refusing build 99999999: ADO didn't return it" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("no_superseded_builds")
+class TestApproveMultiGateBuilds:
+    """A build waiting at several gates at once: --stage picks one, and no --stage refuses."""
+
+    @pytest.fixture(autouse=True)
+    def three_gates(self, builds_at_gates: dict) -> None:
+        builds_at_gates[1001] = _timeline(
+            ("reviewApply", "appr-review", "inProgress"),
+            ("rcApply", "appr-rc", "inProgress"),
+            ("productionApply", "appr-prod", "inProgress"),
+        )
+
+    @pytest.mark.parametrize(
+        ("stage", "approval_id"),
+        [("reviewApply", "appr-review"), ("rcApply", "appr-rc"), ("productionApply", "appr-prod")],
+    )
+    @patch("ado_api.commands.approve._approve_one", return_value="approved")
+    def test_stage_picks_its_own_approval(self, mock_approve_one: MagicMock, stage: str, approval_id: str) -> None:
+        details = cmd_builds_approve(_make_ctx(), [1001], stage=stage, yes=True, quiet=True)
+
+        mock_approve_one.assert_called_once_with(_make_ctx(), approval_id)
+        assert [(d["stage"], d["status"]) for d in details] == [(stage, "approved")]
+
+    @patch("ado_api.commands.approve._approve_one")
+    def test_no_stage_refuses(self, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            cmd_builds_approve(_make_ctx(), [1001], yes=True)
+
+        assert exc_info.value.code == 1
+        mock_approve_one.assert_not_called()
+        err = capsys.readouterr().err
+        assert "reviewApply, rcApply, productionApply" in err
+        assert "--stage" in err
+
+    @patch("ado_api.commands.approve._approve_one")
+    def test_stage_without_a_pending_approval_refuses_and_names_the_ones_that_have(
+        self, mock_approve_one: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            cmd_builds_approve(_make_ctx(), [1001], stage="prod", yes=True)
+
+        assert exc_info.value.code == 1
+        mock_approve_one.assert_not_called()
+        assert "no pending approval at prod, only at reviewApply, rcApply, productionApply" in capsys.readouterr().err
+
+    @patch("ado_api.commands.approve._approve_one")
+    def test_completed_gate_is_not_a_candidate(self, mock_approve_one: MagicMock, builds_at_gates: dict) -> None:
+        builds_at_gates[1001] = _timeline(
+            ("rcApply", "appr-rc", "completed"), ("reviewApply", "appr-review", "inProgress")
+        )
+
+        cmd_builds_approve(_make_ctx(), [1001], yes=True, quiet=True)
+
+        mock_approve_one.assert_called_once_with(_make_ctx(), "appr-review")
 
 
 class TestResolvePrIdsToBuilds:
@@ -496,3 +593,34 @@ class TestResolvePrIdsToBuilds:
         build_ids = resolve_pr_ids_to_builds(ctx, ["49752"])
 
         assert sorted(build_ids) == [1001, 1002]
+
+
+class TestApprovalsWindowNote:
+    """The listing says when ADO's newest-250 approvals window is full, since older pending ones are then missing."""
+
+    @patch("ado_api.commands.approve.call_ado_api")
+    def test_full_window_is_noted(self, mock_api: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
+        recent = [{"createdOn": f"2026-11-24T{h % 24:02d}:00:00Z"} for h in range(APPROVALS_WINDOW)]
+        mock_api.side_effect = [{"value": []}, {"value": recent}]
+
+        assert _get_pending_approvals(_make_ctx(), note_window=True) == []
+
+        err = capsys.readouterr().err
+        assert f"newest {APPROVALS_WINDOW} approvals" in err
+        assert "approve -b <build> --dry-run" in err
+
+    @patch("ado_api.commands.approve.call_ado_api")
+    def test_partial_window_says_nothing(self, mock_api: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
+        mock_api.side_effect = [{"value": []}, {"value": [{"createdOn": "2026-11-24T00:00:00Z"}]}]
+
+        _get_pending_approvals(_make_ctx(), note_window=True)
+
+        assert capsys.readouterr().err == ""
+
+    @patch("ado_api.commands.approve.call_ado_api")
+    def test_without_note_window_makes_one_call(self, mock_api: MagicMock) -> None:
+        mock_api.return_value = {"value": []}
+
+        _get_pending_approvals(_make_ctx())
+
+        assert mock_api.call_count == 1
