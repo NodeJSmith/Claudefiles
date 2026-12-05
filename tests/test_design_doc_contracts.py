@@ -111,7 +111,9 @@ def test_sketch_decision_block_carries_the_rubric_and_pending_marker() -> None:
     for field in (
         r"\*\*Situation:\*\*",
         r"\*\*Deciding factor:\*\*",
-        r"^\| \| A: ",
+        r"^\*\*Options:\*\*$",
+        r"^- \*\*A:\*\* ",
+        r"^\| \| A \| B \|",
         r"\*\*Recommendation:\*\*",
         r"\*\*Pick B instead if\*\*",
         r"\*\*Reversibility:\*\*",
