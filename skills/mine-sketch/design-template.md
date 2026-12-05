@@ -35,11 +35,18 @@ each new piece of state or behavior lives: files at build altitude, concepts and
 
 **Deciding factor:** [what the recommendation optimizes, e.g. "no breaking change"]
 
-| | A: <option> | B: <option> | C: <option> |
+**Options:**
+- **A:** <option>
+- **B:** <option>
+- **C:** <option>
+
+| | A | B | C |
 |---|---|---|---|
 | <criterion> | | | |
 | <criterion> | | | |
 | What peers do | | | |
+
+[Headers are letters only and cells are short verdicts; the option list and the prose around the table carry the explanation. On a phone the table stacks, repeating each header in every row.]
 
 [Keep the What peers do row unless the peer check was skipped because there's nothing to compare against or the change is mechanical.]
 
