@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Put markdown on the clipboard as rich HTML, for pasting into Teams/Outlook.
+#
+# The clipboard gets two formats: HTML (rendered by rich-text apps) and plain text holding the
+# original markdown, so a plain-text field still pastes something sane.
+#
+# Runs on WSL (writes the Windows clipboard through Windows PowerShell) and macOS (writes the
+# general pasteboard through osascript's JavaScript bridge). Needs pandoc on PATH. Claude Code's
+# /teams-copy mod (claude-plugins/teams-copy) calls this as `mdclip -`.
+
+set -euo pipefail
+
+# install.py's clipboard_supported() mirrors the platform check below; keep them in step.
+POWERSHELL=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+
+usage() {
+  cat << 'EOF'
+Usage: mdclip [FILE | -]
+
+Put markdown on the clipboard as rich HTML, for pasting into Teams/Outlook.
+
+  mdclip            convert the markdown currently on the clipboard (e.g. after /copy)
+  mdclip FILE       convert FILE
+  ... | mdclip -    convert stdin
+
+Stdin is read only on an explicit '-': callers like Claude Code's '!' hand the
+script a non-TTY stdin, so sniffing it would skip the clipboard.
+
+Works on WSL and macOS. Needs pandoc (macOS: brew install pandoc).
+EOF
+}
+
+if [[ ${1:-} == -h || ${1:-} == --help ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $(uname -s) == Darwin ]]; then
+  platform=mac
+elif [[ -x $POWERSHELL ]]; then
+  platform=wsl
+else
+  echo "mdclip: unsupported platform (needs WSL with Windows PowerShell at $POWERSHELL, or macOS)" >&2
+  exit 1
+fi
+
+if ! command -v pandoc > /dev/null; then
+  echo "mdclip: pandoc not on PATH (install it: https://pandoc.org/installing.html; macOS: brew install pandoc)" >&2
+  exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+read_clipboard_mac() {
+  # pbpaste decodes by locale; pin UTF-8 so non-ASCII survives.
+  LANG=en_US.UTF-8 pbpaste > "$tmp/in.md"
+}
+
+read_clipboard_wsl() {
+  # Written to a file rather than stdout, which would pass through the console code page.
+  cat > "$tmp/get.ps1" << 'PS1'
+param([string]$OutPath)
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[IO.File]::WriteAllText($OutPath, [string](Get-Clipboard -Raw), $utf8)
+PS1
+
+  "$POWERSHELL" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$tmp/get.ps1")" \
+    "$(wslpath -w "$tmp/in.md")"
+}
+
+write_clipboard_wsl() {
+  # CF_HTML offsets are byte counts, so the payload goes to the clipboard as a raw UTF-8 stream
+  # rather than a .NET string the framework would re-encode. Set-Clipboard -AsHtml writes only
+  # the HTML format, which is why this builds its own DataObject.
+  cat > "$tmp/set.ps1" << 'PS1'
+param([string]$HtmlPath, [string]$TextPath)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$fragment = [IO.File]::ReadAllText($HtmlPath, $utf8)
+$markdown = [IO.File]::ReadAllText($TextPath, $utf8)
+
+$pre = '<html><body><!--StartFragment-->'
+$post = '<!--EndFragment--></body></html>'
+$template = "Version:0.9`r`nStartHTML:{0:D10}`r`nEndHTML:{1:D10}`r`nStartFragment:{2:D10}`r`nEndFragment:{3:D10}`r`n"
+# D10 pads every offset to ten digits, so the header is the same length with zeros as with real values.
+$headerLen = $utf8.GetByteCount(($template -f 0, 0, 0, 0))
+$startFragment = $headerLen + $utf8.GetByteCount($pre)
+$endFragment = $startFragment + $utf8.GetByteCount($fragment)
+$endHtml = $endFragment + $utf8.GetByteCount($post)
+$payload = ($template -f $headerLen, $endHtml, $startFragment, $endFragment) + $pre + $fragment + $post
+
+$data = New-Object System.Windows.Forms.DataObject
+# The leading comma keeps PowerShell from unrolling the byte array into constructor arguments.
+$data.SetData('HTML Format', (New-Object IO.MemoryStream (, $utf8.GetBytes($payload))))
+$data.SetData([System.Windows.Forms.DataFormats]::UnicodeText, $markdown)
+[System.Windows.Forms.Clipboard]::SetDataObject($data, $true)
+PS1
+
+  "$POWERSHELL" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$tmp/set.ps1")" \
+    "$(wslpath -w "$tmp/out.html")" "$(wslpath -w "$tmp/in.md")"
+}
+
+write_clipboard_mac() {
+  # public.html is the type Teams and Outlook read on paste; the plain-text type carries the
+  # markdown. The charset tag stops a reader from guessing a legacy encoding for the fragment.
+  {
+    printf '<meta charset="utf-8">'
+    cat "$tmp/out.html"
+  } > "$tmp/paste.html"
+  cat > "$tmp/set.js" << 'JXA'
+ObjC.import('AppKit')
+function run(argv) {
+  const read = path => $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null)
+  const pasteboard = $.NSPasteboard.generalPasteboard
+  // The JXA bridge calls a no-argument Objective-C method on property access, without parentheses.
+  pasteboard.clearContents
+  const ok = pasteboard.setStringForType(read(argv[0]), 'public.html') &&
+    pasteboard.setStringForType(read(argv[1]), 'public.utf8-plain-text')
+  if (!ok) throw new Error('the pasteboard refused the write')
+}
+JXA
+
+  osascript -l JavaScript "$tmp/set.js" "$tmp/paste.html" "$tmp/in.md" > /dev/null
+}
+
+if [[ $# -eq 0 ]]; then
+  if [[ $platform == mac ]]; then read_clipboard_mac; else read_clipboard_wsl; fi
+elif [[ $1 == - ]]; then
+  cat > "$tmp/in.md"
+else
+  cat "$1" > "$tmp/in.md"
+fi
+
+if [[ ! -s "$tmp/in.md" ]]; then
+  echo "mdclip: no markdown to convert (empty input)" >&2
+  exit 1
+fi
+
+pandoc -f gfm -t html --wrap=none "$tmp/in.md" -o "$tmp/out.html"
+
+if [[ $platform == mac ]]; then write_clipboard_mac; else write_clipboard_wsl; fi
+
+echo "mdclip: copied as HTML" >&2

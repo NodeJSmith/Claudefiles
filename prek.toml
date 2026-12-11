@@ -160,3 +160,12 @@ language = "system"
 files = '^(tests/|bin/|scripts/hooks/|install\.py$)'
 pass_filenames = false
 stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "test-teams-copy"
+name = "claude plugin test (teams-copy)"
+entry = "mise run plugin-test:teams-copy"
+language = "system"
+files = "^claude-plugins/teams-copy/"
+pass_filenames = false
+stages = ["pre-push"]

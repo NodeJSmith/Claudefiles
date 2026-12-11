@@ -56,6 +56,8 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path
     monkeypatch.setattr(install, "run_tool", MagicMock(return_value=(True, "")))
     monkeypatch.setattr(install, "run_claude_plugin", fake_plugin())
     monkeypatch.setattr(install.shutil, "which", lambda name: f"/usr/bin/{name}")
+    # Pinned so the result doesn't depend on whether the test machine is WSL or macOS.
+    monkeypatch.setattr(install, "clipboard_supported", lambda: False)
     return repo, tmp_path / "claude"
 
 
@@ -326,6 +328,88 @@ class TestCcrecallPlugin:
         ]
 
 
+class TestTeamsCopyPlugin:
+    REPO = Path("/repo")
+    LISTED = json.dumps([{"id": install.TEAMS_COPY_PLUGIN_REF}])
+
+    def ensure(
+        self, run: MagicMock, *, supported: bool = True, claude=CLAUDE_BIN
+    ) -> int:
+        with (
+            patch("install.clipboard_supported", return_value=supported),
+            patch("install.shutil.which", return_value=claude),
+            patch("install.run_claude_plugin", run),
+        ):
+            return install.ensure_teams_copy_plugin(self.REPO)
+
+    def test_adds_repo_marketplace_and_installs(self) -> None:
+        run = fake_plugin()
+        assert self.ensure(run) == 0
+        assert run.call_args_list == [
+            call(CLAUDE_BIN, ["list", "--json"]),
+            call(CLAUDE_BIN, ["marketplace", "add", str(self.REPO)]),
+            call(CLAUDE_BIN, ["install", install.TEAMS_COPY_PLUGIN_REF]),
+        ]
+
+    def test_installed_copy_is_left_alone(self) -> None:
+        run = fake_plugin(self.LISTED)
+        assert self.ensure(run) == 0
+        assert run.call_args_list == [call(CLAUDE_BIN, ["list", "--json"])]
+
+    def test_skipped_where_clipboard_unsupported(self) -> None:
+        run = fake_plugin()
+        assert self.ensure(run, supported=False) == 0
+        run.assert_not_called()
+
+    def test_skipped_when_claude_absent(self) -> None:
+        run = fake_plugin()
+        assert self.ensure(run, claude=None) == 0
+        run.assert_not_called()
+
+    def test_install_failure_is_an_error(self) -> None:
+        assert self.ensure(fake_plugin(install="boom")) == 1
+
+    def test_remove_uninstalls_and_drops_marketplace(self) -> None:
+        run = fake_plugin(self.LISTED)
+        with (
+            patch("install.shutil.which", return_value=CLAUDE_BIN),
+            patch("install.run_claude_plugin", run),
+        ):
+            install.remove_teams_copy_plugin()
+        assert run.call_args_list == [
+            call(CLAUDE_BIN, ["list", "--json"]),
+            call(CLAUDE_BIN, ["uninstall", install.TEAMS_COPY_PLUGIN_REF]),
+            call(CLAUDE_BIN, ["marketplace", "remove", install.MARKETPLACE_NAME]),
+        ]
+
+    def test_marketplace_name_matches_manifest(self) -> None:
+        manifest = json.loads(
+            (REPO_ROOT / ".claude-plugin/marketplace.json").read_text()
+        )
+        assert manifest["name"] == install.MARKETPLACE_NAME
+        assert any(
+            f"{p['name']}@{manifest['name']}" == install.TEAMS_COPY_PLUGIN_REF
+            for p in manifest["plugins"]
+        )
+
+    @pytest.mark.parametrize(
+        ("platform", "powershell", "expected"),
+        [("darwin", False, True), ("linux", True, True), ("linux", False, False)],
+    )
+    def test_clipboard_supported(
+        self, platform: str, powershell: bool, expected: bool, tmp_path: Path
+    ) -> None:
+        exe = tmp_path / "powershell.exe"
+        if powershell:
+            exe.write_text("")
+            exe.chmod(0o755)
+        with (
+            patch("install.sys.platform", platform),
+            patch("install.WSL_POWERSHELL", exe),
+        ):
+            assert install.clipboard_supported() is expected
+
+
 class TestUninstall:
     def test_removes_owned_links_only(
         self, sandbox: tuple[Path, Path], tmp_path: Path
@@ -354,8 +438,10 @@ class TestUninstall:
             ["uv", "tool", "uninstall", name]
             for name in (*install.PACKAGES, install.CCRECALL_PACKAGE)
         ]
-        install.run_claude_plugin.assert_called_with(
-            "/usr/bin/claude", ["uninstall", install.CCRECALL_PLUGIN_REF]
+        # Not the last call: teams-copy's removal runs after ccrecall's.
+        assert (
+            call("/usr/bin/claude", ["uninstall", install.CCRECALL_PLUGIN_REF])
+            in install.run_claude_plugin.call_args_list
         )
 
 
