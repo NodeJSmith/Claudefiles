@@ -24,7 +24,8 @@
     }
   },
   "enabledPlugins": {
-    "ccrecall@claude-code-recall": true
+    "ccrecall@claude-code-recall": true,
+    "teams-copy@claudefiles": true
   },
   "includeGitInstructions": false,
   "statusLine": {
