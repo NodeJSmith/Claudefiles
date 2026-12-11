@@ -92,11 +92,11 @@ test('/teams-copy rejects a bad or out-of-range N', async ($, on) => {
 
 test('/teams-copy reports an mdclip failure', async ($, on) => {
   on('session.messages', async () => ({ value: [say('hi')] }))
-  on('process.run', async () => ({ value: { ...ok, exitCode: 1, stderr: 'mdclip: pandoc not on PATH\n' } }))
+  on('process.run', async () => ({ value: { ...ok, exitCode: 1, stderr: 'mdclip: unsupported platform\n' } }))
 
   const result = await $.command.run(teamsCopy())
 
-  expect(result.text).toBe('/teams-copy failed: mdclip: pandoc not on PATH')
+  expect(result.text).toBe('/teams-copy failed: mdclip: unsupported platform')
 })
 
 test('/teams-copy with nothing to copy', async ($, on) => {

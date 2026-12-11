@@ -21,12 +21,11 @@ Everything installs, and re-running is safe. Use `--uninstall` to remove everyth
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) — used by the installer and for package management
 - **Run Claude Code in auto mode or bypass permissions mode.** The skills dispatch many parallel subagents and shell commands; in the default permission mode you'll be prompted constantly. Switch with Shift+Tab, or start with `--permission-mode auto` / `--permission-mode bypassPermissions` (bypass only in an environment you trust).
-- [pandoc](https://pandoc.org/installing.html), only for `/teams-copy` and `mdclip` (see below)
 - The skills reference tools like `gh` (GitHub CLI), `git`, `pytest`, `ruff`, `pyright` — install what's relevant to your workflow
 
 ## `/teams-copy`
 
-On WSL and macOS the installer also adds the `/teams-copy` command (a Claude Code mod in `claude-plugins/teams-copy/`). `/teams-copy` copies Claude's last response, or `/teams-copy N` the Nth-latest, to the clipboard as rich HTML, so headings, lists, tables and code paste formatted into Teams or Outlook. A response with code blocks, quotes or tables opens a picker to copy one section alone. It needs [pandoc](https://pandoc.org/installing.html) (`brew install pandoc` on macOS). Outside Claude, `mdclip` does the same for markdown on the clipboard, in a file, or on stdin (`mdclip --help`).
+On WSL and macOS the installer also adds the `/teams-copy` command (a Claude Code mod in `claude-plugins/teams-copy/`). `/teams-copy` copies Claude's last response, or `/teams-copy N` the Nth-latest, to the clipboard as rich HTML, so headings, lists, tables and code paste formatted into Teams or Outlook. A response with code blocks, quotes or tables opens a picker to copy one section alone. Nothing extra to install: `mdclip` is a uv script that fetches its markdown parser on first run. Outside Claude, `mdclip` does the same for markdown on the clipboard, in a file, or on stdin (`mdclip --help`).
 
 ## Local Development
 
