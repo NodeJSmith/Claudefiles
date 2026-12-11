@@ -23,6 +23,10 @@ Everything installs, and re-running is safe. Use `--uninstall` to remove everyth
 - **Run Claude Code in auto mode or bypass permissions mode.** The skills dispatch many parallel subagents and shell commands; in the default permission mode you'll be prompted constantly. Switch with Shift+Tab, or start with `--permission-mode auto` / `--permission-mode bypassPermissions` (bypass only in an environment you trust).
 - The skills reference tools like `gh` (GitHub CLI), `git`, `pytest`, `ruff`, `pyright` — install what's relevant to your workflow
 
+## `/teams-copy`
+
+On WSL and macOS the installer also adds the `/teams-copy` command (a Claude Code mod in `claude-plugins/teams-copy/`). `/teams-copy` copies Claude's last response, or `/teams-copy N` the Nth-latest, to the clipboard as rich HTML, so headings, lists, tables and code paste formatted into Teams or Outlook. A response with code blocks, quotes or tables opens a picker to copy one section alone. Nothing extra to install: `mdclip` is a uv script that fetches its markdown parser on first run. Outside Claude, `mdclip` does the same for markdown on the clipboard, in a file, or on stdin (`mdclip --help`).
+
 ## Local Development
 
 For contributing to this repo, install the shell linting tools and [`mise`](https://mise.jdx.dev/):

@@ -30,7 +30,7 @@ Everything installs, with no prompts, and re-running is safe. Use `--uninstall` 
 
 **Hooks** — event-driven scripts that run before or after tool calls (pytest safety guard, tmux session naming). Background infrastructure you don't think about.
 
-**Plugins** — third-party Claude Code plugins bundled via `settings.json`. These register automatically when settings are merged, so you get them without manual setup. Currently: `ccrecall` (conversation memory — recall, resume).
+**Plugins** — third-party Claude Code plugins bundled via `settings.json`. These register automatically when settings are merged, so you get them without manual setup. Currently: `ccrecall` (conversation memory — recall, resume). On WSL and macOS the installer also adds `/teams-copy`, a mod from this repo that copies Claude's last response as rich text for pasting into Teams or Outlook.
 
 ## Choose Your Path
 

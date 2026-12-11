@@ -156,13 +156,14 @@ The `ccrecall` plugin contributes its own SessionStart / SessionEnd / Stop memor
 
 ## Plugins
 
-Third-party Claude Code plugins pre-configured via `extraKnownMarketplaces` and `enabledPlugins` in `settings.json`. These install automatically when settings are merged — no manual `/plugin marketplace add` needed.
+Third-party plugins are pre-configured via `extraKnownMarketplaces` and `enabledPlugins` in `settings.json` and install automatically when settings are merged. Mods this repo ships live in `claude-plugins/`; the repo itself is the `claudefiles` marketplace (`.claude-plugin/marketplace.json`), and `install.py` adds it as a local folder and installs them, so edits reach a session on `/reload-plugins`.
 
 | Plugin | Marketplace | Description |
 |--------|-------------|-------------|
 | `ccrecall` | `claude-code-recall` (`NodeJSmith/claude-code-recall`) | Conversation memory — session DB + recall/resume skills (`/ccrecall:ccr-recall`, `/ccrecall:ccr-resume`) and the SessionStart/SessionEnd/Stop memory hooks. Requires the `ccrecall` PyPI package (installed by `install.py`) for its hook binaries and CLI. |
+| `teams-copy` | `claudefiles` (this repo, `claude-plugins/teams-copy/`) | `/teams-copy [N]` copies Claude's last (or Nth-latest) response to the clipboard as rich HTML for pasting into Teams/Outlook; a response with code blocks, quotes or tables opens a picker to copy one section. Installed by `install.py` on WSL and macOS only; calls `mdclip`. |
 
-To add a plugin: add its marketplace to `extraKnownMarketplaces` and enable it in `enabledPlugins` in `settings.json`, then document it here and in ONBOARDING.md.
+To add a third-party plugin: add its marketplace to `extraKnownMarketplaces` and enable it in `enabledPlugins` in `settings.json`, then document it here and in ONBOARDING.md.
 
 ## Environment
 
@@ -206,6 +207,7 @@ CLI tools in `bin/`, symlinked into `~/.local/bin/` by the installer.
 | `resolve-agent-memory-path` | Resolve (and create) a reviewer agent's persistent memory directory, keyed to the stable main-clone repo root rather than the current worktree. Called by `code-reviewer`, `integration-reviewer`, and `wtf-reviewer` as a single bare invocation — the logic can't be inlined in an agent's own prompt because a worktree-isolated session's Bash tool can refuse multi-step `git` resolution outright. Prints `<memory_dir>/MEMORY.md` |
 | `lint-agent-files` | SKILL.md/agent frontmatter lint — required `name`/`description` fields, kebab-case skill names matching their parent directory, a "Use when..." trigger phrase in every skill description, no hardcoded `/home/<realname>/` paths anywhere in the tree, and — on bash/sh scripts under `scripts/hooks/` and `bin/` — no bare `~/.claude`/`$HOME/.claude` on a code line (comments exempt) outside a `${CLAUDE_CONFIG_DIR:-...}` fallback. The last check is deliberately narrow: it catches the direct-hardcode mistake (recurred in `2f65047` and `34a0cd8`) but not every possible shape, e.g. a bare `.claude/projects` substring with no `~`/`$HOME` prefix — see CLAUDE.md's "Path References to the Claude Config Directory" |
 | `lint-agent-models` | Pre-commit check that every `agents/*.md` declares the required frontmatter (model, effort, tools, description) and that its `tools:` list includes the fleet baseline |
+| `mdclip` | Put markdown on the clipboard as rich HTML (plus the markdown as plain text) for pasting into Teams/Outlook: `mdclip` converts what's on the clipboard, `mdclip FILE` a file, `... \| mdclip -` stdin. WSL and macOS; a uv script (markdown-it-py, fetched on first run). `/teams-copy` calls it |
 | `lint-cli-conventions` | Drift prevention lint — verifies `--help` handling in bin/ scripts and capabilities-core.md CLI Tools sync |
 
 ## Packages

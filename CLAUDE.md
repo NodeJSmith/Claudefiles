@@ -23,7 +23,7 @@ Use `--uninstall` to remove everything.
 
 ## Running Tests
 
-Repo-level tests (`tests/`) use the dev dependency group in the root `pyproject.toml`: `uv run --group dev pytest`, or `mise run test:root` (which also strips the `GIT_*` env vars). Package suites run via `mise run 'test:*'`.
+Repo-level tests (`tests/`) use the dev dependency group in the root `pyproject.toml`: `uv run --group dev pytest`, or `mise run test:root` (which also strips the `GIT_*` env vars). Package suites run via `mise run 'test:*'`. The `/teams-copy` mod's suite is `mise run plugin-test:teams-copy` (needs `claude` on PATH, so it runs at pre-push but not in CI).
 
 ## Naming Conventions
 
@@ -77,5 +77,6 @@ The naive approach — compare `git rev-parse --show-toplevel`'s output against 
 - **Always update `REFERENCE.md`** when adding, removing, or renaming skills, commands, agents, or bin/ scripts — it holds the full component tables
 - **Always update `ONBOARDING.md`** when adding a capability a new adopter should know about (significant new skill, workflow change)
 - **Always put trigger phrases for new skills** in the skill's `description` frontmatter
-- **When bundling a new plugin:** add its marketplace to `extraKnownMarketplaces` and enable it in `enabledPlugins` in `settings.json`, then document it in the Plugins table in `REFERENCE.md` and the relevant path in `ONBOARDING.md`
+- **When bundling a third-party plugin:** add its marketplace to `extraKnownMarketplaces` and enable it in `enabledPlugins` in `settings.json`, then document it in the Plugins table in `REFERENCE.md` and the relevant path in `ONBOARDING.md`
+- **Mods this repo ships** live under `claude-plugins/<name>/` and are listed in `.claude-plugin/marketplace.json`, so the repo is a local-folder marketplace read in place. `install.py` adds that marketplace and installs them (see `ensure_teams_copy_plugin`); they are not wired through `settings.json`. Document each in the Plugins table in `REFERENCE.md`
 - CLI tools referenced in skills/commands/agents must exist in `bin/`, be a standard system tool, or be a well-known dev tool. No private tools outside this repo.

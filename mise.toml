@@ -35,6 +35,10 @@ description = "pytest for packages/merge-settings"
 dir = "packages/merge-settings"
 run = "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX uv run --group dev pytest"
 
+[tasks."plugin-test:teams-copy"]
+description = "claude plugin test for the /teams-copy Claude Code mod (needs claude on PATH, so outside test:* and CI)"
+run = "claude plugin test claude-plugins/teams-copy"
+
 [tasks."test:root"]
 description = "pytest for tests/ (install.py and repo-level hooks)"
 run = "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX uv run --group dev pytest"

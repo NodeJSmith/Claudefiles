@@ -1,0 +1,5 @@
+{
+  "name": "claudefiles",
+  "owner": { "name": "NodeJSmith" },
+  "plugins": [{ "name": "teams-copy", "source": "./claude-plugins/teams-copy" }]
+}

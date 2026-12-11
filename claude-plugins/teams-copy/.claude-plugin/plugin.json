@@ -1,0 +1,1 @@
+{"name": "teams-copy", "version": "0.3.0", "description": "/teams-copy [N] copies a recent Claude response, or one code block or quote of it, to the clipboard as rich HTML for pasting into Teams (WSL and macOS)", "types": "./types/index.d.ts"}

@@ -33,6 +33,14 @@ CCRECALL_PACKAGE = "ccrecall"
 CCRECALL_MARKETPLACE_REPO = "NodeJSmith/claude-code-recall"
 CCRECALL_PLUGIN_REF = "ccrecall@claude-code-recall"
 
+# This repo is itself a marketplace (.claude-plugin/marketplace.json) for its Claude Code mods.
+# Added as a local folder, it is read in place, so edits here reach a session on /reload-plugins.
+# teams-copy writes the clipboard through bin/mdclip, which supports only WSL and macOS.
+# MARKETPLACE_NAME must match the `name` in .claude-plugin/marketplace.json.
+MARKETPLACE_NAME = "claudefiles"
+TEAMS_COPY_PLUGIN_REF = f"teams-copy@{MARKETPLACE_NAME}"
+WSL_POWERSHELL = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
+
 # Subprocess timeouts (seconds).
 INSTALL_TIMEOUT = 120
 UNINSTALL_TIMEOUT = 30
@@ -124,7 +132,7 @@ def run_claude_plugin(claude_bin: str, args: list[str]) -> tuple[bool, str]:
     return run_tool([claude_bin, "plugin", *args], PLUGIN_TIMEOUT)
 
 
-def ccrecall_plugin_installed(claude_bin: str) -> bool:
+def plugin_installed(claude_bin: str, ref: str) -> bool:
     """True if the plugin is a tracked install in `claude plugin list`.
 
     Any error or unexpected output counts as not installed, so the caller falls through
@@ -140,9 +148,35 @@ def ccrecall_plugin_installed(claude_bin: str) -> bool:
     # `claude plugin list --json` returns [{"id": "name@marketplace", ...}, ...].
     if not isinstance(plugins, list):
         return False
-    return any(
-        isinstance(p, dict) and p.get("id") == CCRECALL_PLUGIN_REF for p in plugins
+    return any(isinstance(p, dict) and p.get("id") == ref for p in plugins)
+
+
+def add_and_install(claude_bin: str, marketplace_source: str, ref: str) -> int:
+    """Add a marketplace, then install a plugin from it. Returns error count.
+
+    A marketplace add failure is non-fatal: the marketplace may already be known, and a
+    real failure surfaces again as the install error.
+    """
+    print(f"  Installing plugin: {ref}...")
+    ok, detail = run_claude_plugin(
+        claude_bin, ["marketplace", "add", marketplace_source]
     )
+    if not ok:
+        print(f"  Warning: marketplace add failed: {detail}")
+    ok, detail = run_claude_plugin(claude_bin, ["install", ref])
+    if not ok:
+        print(f"  Failed to install plugin {ref}: {detail}")
+        return 1
+    return 0
+
+
+def uninstall_plugin(claude_bin: str, ref: str) -> None:
+    """Uninstall a plugin if it is installed, best-effort."""
+    if not plugin_installed(claude_bin, ref):
+        return
+    ok, detail = run_claude_plugin(claude_bin, ["uninstall", ref])
+    if not ok:
+        print(f"  Warning: failed to uninstall plugin {ref}: {detail}")
 
 
 def ensure_ccrecall_plugin() -> int:
@@ -160,25 +194,12 @@ def ensure_ccrecall_plugin() -> int:
         )
         return 0
 
-    if ccrecall_plugin_installed(claude_bin):
+    if plugin_installed(claude_bin, CCRECALL_PLUGIN_REF):
         ok, detail = run_claude_plugin(claude_bin, ["update", CCRECALL_PLUGIN_REF])
         if not ok:
             print(f"  Warning: plugin update failed: {detail}")
         return 0
-
-    # A marketplace add failure is non-fatal: the marketplace may already be known, and a
-    # real failure surfaces again as the install error below.
-    print(f"  Installing plugin: {CCRECALL_PLUGIN_REF}...")
-    ok, detail = run_claude_plugin(
-        claude_bin, ["marketplace", "add", CCRECALL_MARKETPLACE_REPO]
-    )
-    if not ok:
-        print(f"  Warning: marketplace add failed: {detail}")
-    ok, detail = run_claude_plugin(claude_bin, ["install", CCRECALL_PLUGIN_REF])
-    if not ok:
-        print(f"  Failed to install plugin {CCRECALL_PLUGIN_REF}: {detail}")
-        return 1
-    return 0
+    return add_and_install(claude_bin, CCRECALL_MARKETPLACE_REPO, CCRECALL_PLUGIN_REF)
 
 
 def remove_ccrecall_plugin() -> None:
@@ -190,11 +211,40 @@ def remove_ccrecall_plugin() -> None:
     if claude_bin is None:
         print("  Warning: claude not on PATH, skipping plugin uninstall")
         return
-    if not ccrecall_plugin_installed(claude_bin):
+    uninstall_plugin(claude_bin, CCRECALL_PLUGIN_REF)
+
+
+def clipboard_supported() -> bool:
+    """True where bin/mdclip can write the clipboard. Keep in step with mdclip's own check."""
+    return sys.platform == "darwin" or os.access(WSL_POWERSHELL, os.X_OK)
+
+
+def ensure_teams_copy_plugin(repo_dir: Path) -> int:
+    """Add this repo as a marketplace and install teams-copy from it. Returns error count.
+
+    Skipped where mdclip can't run. An installed copy needs no update: a local-folder
+    marketplace is read in place.
+    """
+    if not clipboard_supported():
+        return 0
+    claude_bin = shutil.which("claude")
+    if claude_bin is None:
+        print("  Warning: claude not on PATH, skipping teams-copy install")
+        return 0
+    if plugin_installed(claude_bin, TEAMS_COPY_PLUGIN_REF):
+        return 0
+    return add_and_install(claude_bin, str(repo_dir), TEAMS_COPY_PLUGIN_REF)
+
+
+def remove_teams_copy_plugin() -> None:
+    """Uninstall teams-copy and drop this repo's marketplace, best-effort."""
+    claude_bin = shutil.which("claude")
+    if claude_bin is None:
+        print("  Warning: claude not on PATH, skipping teams-copy uninstall")
         return
-    ok, detail = run_claude_plugin(claude_bin, ["uninstall", CCRECALL_PLUGIN_REF])
-    if not ok:
-        print(f"  Warning: failed to uninstall plugin {CCRECALL_PLUGIN_REF}: {detail}")
+    uninstall_plugin(claude_bin, TEAMS_COPY_PLUGIN_REF)
+    # Fails harmlessly when the marketplace was never added.
+    run_claude_plugin(claude_bin, ["marketplace", "remove", MARKETPLACE_NAME])
 
 
 def ensure_packages(repo_dir: Path) -> int:
@@ -242,7 +292,11 @@ def do_install(repo_dir: Path, claude_dir: Path) -> int:
             print(f"  {dest}")
         print("Remove them and re-run to use the Claudefiles version.")
 
-    errors = ensure_packages(repo_dir) + ensure_ccrecall_plugin()
+    errors = (
+        ensure_packages(repo_dir)
+        + ensure_ccrecall_plugin()
+        + ensure_teams_copy_plugin(repo_dir)
+    )
 
     # This sweep is the only cleanup for artifacts retired from the repo, and it can only
     # touch links that point into this repo and no longer resolve.
@@ -257,7 +311,7 @@ def do_install(repo_dir: Path, claude_dir: Path) -> int:
 
 
 def do_uninstall(repo_dir: Path, claude_dir: Path) -> None:
-    """Remove all Claudefiles-owned symlinks, packages, and the plugin."""
+    """Remove all Claudefiles-owned symlinks, packages, and plugins."""
     for _, dest_dir in linked_dirs(repo_dir, claude_dir):
         links = owned_symlinks(dest_dir, repo_dir)
         for link in links:
@@ -271,6 +325,7 @@ def do_uninstall(repo_dir: Path, claude_dir: Path) -> None:
             print(f"  Warning: failed to uninstall {name}: {detail}")
 
     remove_ccrecall_plugin()
+    remove_teams_copy_plugin()
     print("Claudefiles uninstalled.")
 
 

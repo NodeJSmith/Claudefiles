@@ -1,0 +1,197 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["markdown-it-py[linkify]>=4.3"]
+# ///
+"""Put markdown on the clipboard as rich HTML, for pasting into Teams/Outlook.
+
+The clipboard gets two formats: HTML (rendered by rich-text apps) and plain text holding the
+original markdown, so a plain-text field still pastes something sane.
+
+Runs on WSL (writes the Windows clipboard through Windows PowerShell) and macOS (writes the
+general pasteboard through osascript's JavaScript bridge). uv fetches the dependencies on first
+run. Claude Code's /teams-copy mod (claude-plugins/teams-copy) calls this as `mdclip -`.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from markdown_it import MarkdownIt
+
+# install.py's clipboard_supported() mirrors this check; keep them in step.
+POWERSHELL = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
+
+# Reads the clipboard into a file rather than stdout, which would pass through the console
+# code page and mangle non-ASCII text.
+WSL_READ = r"""
+param([string]$OutPath)
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[IO.File]::WriteAllText($OutPath, [string](Get-Clipboard -Raw), $utf8)
+"""
+
+# CF_HTML offsets are byte counts, so the payload goes to the clipboard as a raw UTF-8 stream
+# rather than a .NET string the framework would re-encode. Set-Clipboard -AsHtml writes only
+# the HTML format, which is why this builds its own DataObject.
+WSL_WRITE = r"""
+param([string]$HtmlPath, [string]$TextPath)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$fragment = [IO.File]::ReadAllText($HtmlPath, $utf8)
+$markdown = [IO.File]::ReadAllText($TextPath, $utf8)
+
+$pre = '<html><body><!--StartFragment-->'
+$post = '<!--EndFragment--></body></html>'
+$template = "Version:0.9`r`nStartHTML:{0:D10}`r`nEndHTML:{1:D10}`r`nStartFragment:{2:D10}`r`nEndFragment:{3:D10}`r`n"
+# D10 pads every offset to ten digits, so the header is the same length with zeros as with real values.
+$headerLen = $utf8.GetByteCount(($template -f 0, 0, 0, 0))
+$startFragment = $headerLen + $utf8.GetByteCount($pre)
+$endFragment = $startFragment + $utf8.GetByteCount($fragment)
+$endHtml = $endFragment + $utf8.GetByteCount($post)
+$payload = ($template -f $headerLen, $endHtml, $startFragment, $endFragment) + $pre + $fragment + $post
+
+$data = New-Object System.Windows.Forms.DataObject
+# The leading comma keeps PowerShell from unrolling the byte array into constructor arguments.
+$data.SetData('HTML Format', (New-Object IO.MemoryStream (, $utf8.GetBytes($payload))))
+$data.SetData([System.Windows.Forms.DataFormats]::UnicodeText, $markdown)
+[System.Windows.Forms.Clipboard]::SetDataObject($data, $true)
+"""
+
+# public.html is the type Teams and Outlook read on paste; the plain-text type carries the
+# markdown.
+MAC_WRITE = r"""
+ObjC.import('AppKit')
+function run(argv) {
+  const read = path => $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null)
+  const pasteboard = $.NSPasteboard.generalPasteboard
+  // The JXA bridge calls a no-argument Objective-C method on property access, without parentheses.
+  pasteboard.clearContents
+  const ok = pasteboard.setStringForType(read(argv[0]), 'public.html') &&
+    pasteboard.setStringForType(read(argv[1]), 'public.utf8-plain-text')
+  if (!ok) throw new Error('the pasteboard refused the write')
+}
+"""
+
+
+class ClipboardError(Exception):
+    pass
+
+
+def detect_platform() -> str:
+    if sys.platform == "darwin":
+        return "mac"
+    if os.access(POWERSHELL, os.X_OK):
+        return "wsl"
+    raise ClipboardError(
+        f"unsupported platform (needs WSL with Windows PowerShell at {POWERSHELL}, or macOS)"
+    )
+
+
+def run(cmd: list[str]) -> None:
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
+        raise ClipboardError(f"{Path(cmd[0]).name} failed: {detail}")
+
+
+def win_path(path: Path) -> str:
+    return subprocess.run(
+        ["wslpath", "-w", str(path)], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def run_powershell(script: str, tmp: Path, *args: Path) -> None:
+    ps1 = tmp / "script.ps1"
+    ps1.write_text(script, encoding="utf-8")
+    run(
+        [
+            str(POWERSHELL),
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            win_path(ps1),
+            *(win_path(a) for a in args),
+        ]
+    )
+
+
+def read_clipboard(platform: str, tmp: Path) -> str:
+    if platform == "mac":
+        # pbpaste decodes by locale; pin UTF-8 so non-ASCII survives.
+        result = subprocess.run(
+            ["pbpaste"],
+            capture_output=True,
+            env={**os.environ, "LANG": "en_US.UTF-8"},
+            check=False,
+        )
+        if result.returncode != 0:
+            raise ClipboardError("pbpaste failed")
+        return result.stdout.decode("utf-8")
+    out = tmp / "clipboard.md"
+    run_powershell(WSL_READ, tmp, out)
+    return out.read_text(encoding="utf-8")
+
+
+def write_clipboard(platform: str, tmp: Path, html: str, markdown: str) -> None:
+    html_file = tmp / "out.html"
+    md_file = tmp / "in.md"
+    md_file.write_text(markdown, encoding="utf-8")
+    if platform == "mac":
+        # The charset tag stops a reader from guessing a legacy encoding for the fragment.
+        html_file.write_text('<meta charset="utf-8">' + html, encoding="utf-8")
+        js = tmp / "set.js"
+        js.write_text(MAC_WRITE, encoding="utf-8")
+        run(["osascript", "-l", "JavaScript", str(js), str(html_file), str(md_file)])
+        return
+    html_file.write_text(html, encoding="utf-8")
+    run_powershell(WSL_WRITE, tmp, html_file, md_file)
+
+
+def to_html(markdown: str) -> str:
+    """GitHub-flavored markdown (tables, strikethrough, task lists, bare-URL links) to HTML."""
+    return MarkdownIt("gfm-like2").render(markdown)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="mdclip",
+        description="Put markdown on the clipboard as rich HTML, plus the markdown as plain text, "
+        "for pasting into Teams/Outlook. Works on WSL and macOS.",
+    )
+    # Stdin is read only on an explicit '-': callers like Claude Code's '!' hand the script a
+    # non-TTY stdin, so sniffing it would skip the clipboard.
+    parser.add_argument(
+        "source",
+        nargs="?",
+        help="a markdown file, or '-' for stdin; omitted, converts the markdown already on the "
+        "clipboard (e.g. after /copy)",
+    )
+    source = parser.parse_args().source
+
+    try:
+        platform = detect_platform()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp = Path(tmp_dir)
+            if source is None:
+                markdown = read_clipboard(platform, tmp)
+            elif source == "-":
+                markdown = sys.stdin.read()
+            else:
+                markdown = Path(source).read_text(encoding="utf-8")
+            if not markdown.strip():
+                raise ClipboardError("no markdown to convert (empty input)")
+            write_clipboard(platform, tmp, to_html(markdown), markdown)
+    except (ClipboardError, OSError) as err:
+        print(f"mdclip: {err}", file=sys.stderr)
+        sys.exit(1)
+    print("mdclip: copied as HTML", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
