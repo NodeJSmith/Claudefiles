@@ -392,6 +392,12 @@ class TestTeamsCopyPlugin:
             for p in manifest["plugins"]
         )
 
+    def test_settings_enable_teams_copy(self) -> None:
+        # claude-merge-settings rebuilds settings.json from its layers, so an install's own
+        # enable is dropped on the next merge unless a layer declares it.
+        settings = json.loads((REPO_ROOT / "settings.json").read_text())
+        assert settings["enabledPlugins"].get(install.TEAMS_COPY_PLUGIN_REF) is True
+
     @pytest.mark.parametrize(
         ("platform", "powershell", "expected"),
         [("darwin", False, True), ("linux", True, True), ("linux", False, False)],
