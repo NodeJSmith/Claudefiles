@@ -35,6 +35,8 @@ Purpose-built scripts in `~/.local/bin/`. **Use these instead of raw shell comma
 | "build step timeline", "which step failed in this build", "list build run steps" | `ado-api builds steps` |
 | "wait for the build", "is the ADO build done", "poll until the pipeline finishes" | `ado-api builds wait` |
 
+<!-- # EXTERNAL: ado-api (installed per machine, not shipped from this repo) -->
+
 ### GitHub tool reference
 
 - **Bot-token auth**: only `gh-issue` upgrades to bot identity when `gh-app-token` is installed and `GITHUB_APP_ID` is set (falling back to your personal token otherwise). All PR operations use your personal identity so PR authorship and review replies stay attributable to you — `gh pr create`, `gh-pr-reply`, and `gh-pr-resolve-thread` never touch the bot token; `gh-pr-threads` is read-only.
