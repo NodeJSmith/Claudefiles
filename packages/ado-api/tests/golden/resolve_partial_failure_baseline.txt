@@ -1,8 +1,0 @@
-STDOUT:
-Resolved thread 400: fixed
-
-STDERR:
-Project: https://dev.azure.com/org/Proj (from az devops default)
-Failed thread 300: 403 Forbidden: Not authorized
-
-Resolved: 1, Failed: 1

@@ -23,7 +23,7 @@ LINKED_DIRS = (
     "references/common",
 )
 
-# Packages under packages/ that every install needs. ado-api is installed by hand.
+# Packages under packages/ that every install needs.
 PACKAGES = ("merge-settings",)
 
 # ccrecall ships as a Claude Code plugin (skills + hooks), but its hook binaries and CLI

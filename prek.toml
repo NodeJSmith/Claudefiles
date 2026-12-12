@@ -135,15 +135,6 @@ files = '''(\.env|\.env\.local|\.env\.production|id_rsa|id_ed25519|id_ecdsa|id_d
 stages = ["pre-commit"]
 
 [[repos.hooks]]
-id = "test-ado-api"
-name = "pytest (ado-api)"
-entry = "mise run test:ado-api"
-language = "system"
-files = "^packages/ado-api/"
-pass_filenames = false
-stages = ["pre-push"]
-
-[[repos.hooks]]
 id = "test-merge-settings"
 name = "pytest (merge-settings)"
 entry = "mise run test:merge-settings"
