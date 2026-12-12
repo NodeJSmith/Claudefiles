@@ -159,6 +159,6 @@ Report what happened so the user can verify it: review comments (threads resolve
 
 ## Tools and errors
 
-Use the helper scripts, not inline API calls; they handle auth, pagination, and output. `gh-pr-threads`, `gh-pr-reply`, `gh-pr-resolve-thread`, `git-platform`, `ado-api pr` (show/list/create/update/threads/reply/resolve/resolve-pattern), `ado-api logs read`, `ado-api work-item`, and `pr-ledger-check` (`init`, `check`, `plan`) all take `--help`.
+Use the helper scripts, not inline API calls; they handle auth, pagination, and output. `gh-pr-threads`, `gh-pr-reply`, `gh-pr-resolve-thread`, `git-platform`, `ado-api pr` (show/list/create/update/threads/reply/resolve/resolve-pattern), `ado-api logs read`, and `pr-ledger-check` (`init`, `check`, `plan`) all take `--help`.
 
 Auth failure: suggest `gh auth login` or `az login`. Rate limiting: tell the user and suggest waiting. No PR found: ask for a number. GitHub GraphQL permission errors: suggest `gh auth refresh -s repo`.

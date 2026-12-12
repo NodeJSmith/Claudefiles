@@ -212,9 +212,8 @@ CLI tools in `bin/`, symlinked into `~/.local/bin/` by the installer.
 
 ## Packages
 
-`merge-settings` always installs. `ccrecall` is installed from PyPI by `install.py` when not already on PATH (it backs the `ccrecall` plugin — see [Plugins](#plugins)). `ado-api` is opt-in — if you work in Azure DevOps repos, install it with `uv tool install -e packages/ado-api`.
+`merge-settings` always installs. `ccrecall` is installed from PyPI by `install.py` when not already on PATH (it backs the `ccrecall` plugin — see [Plugins](#plugins)). The Azure DevOps paths in the skills call an `ado-api` CLI that isn't shipped here; install one separately on machines that use Azure DevOps.
 
 | Name | Description |
 |------|-------------|
-| `ado-api` | Azure DevOps CLI — builds, logs, PR management, work items, approvals, pipelines, stage retries |
 | `merge-settings` | Three-layer settings merger (`claude-merge-settings` CLI) |
