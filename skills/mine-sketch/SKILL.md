@@ -170,7 +170,7 @@ Take each `**Ratified:** pending` decision in order, one at a time. Never batch.
    ```
 
    One option per column of the decision's table, recommended first, at most 4. When `<M>` has grown since the interview started, say so in the question ("Decision 5 of 7, 2 new").
-3. Replace `pending` with one sentence: "Chose X over Y, to achieve Q, accepting D." If the user answered with something not in the table, add it as a column, score it, and ratify that.
+3. Replace `pending` with one sentence: "Chose X over Y, to achieve Q, accepting D." If the user answered with something not in the table, add it as an option (an Options entry and a column), score it, and ratify that.
 4. When an answer surfaces a new decision, add a `### D<n>` block with `**Ratified:** pending` and ratify it in turn.
 
 When no decision is pending, on the first pass only, copy `design.md` to `<tmpdir>/ratified-ledger.md`, where `<tmpdir>` comes from `mktemp -d <scratchpad>/mine-sketch-XXXXXX`. Keep that path for the rest of the session, since each call prints a new directory. Later passes leave the copy alone. The ledger is usually uncommitted at this point and the challenge and comb edit it in place, so this copy is the only record of what the user ratified; Phase 6 diffs against it.
@@ -187,7 +187,7 @@ The ledger's decisions were reasoned out and ratified inside this session. The c
 - **`<critic_flag>`**: `--critics=2`
 - **`<focus_flag>`**: (empty; `/mine-challenge` reads the ledger's `## Posture` itself)
 - **`<re_challenge_flag>`**: `--re-challenge` when Phase 6's Revise sent you here, otherwise empty
-- **`<post_resolution>`**: A finding the user answered has already ratified the decision it added or changed; the user's choice is the ratification (the findings protocol's rule for sketch ledgers). The ratifying edit also adds or updates that option's column in the decision's criteria table, so Phase 5's comb finds the table consistent. Only a decision an Auto-apply finding added or changed is back at `**Ratified:** pending`. Run Phase 3 for those, if any, then continue to Phase 5. A finding the user accepted that changes a posture stance has already edited `## Posture`, but not the decisions that relied on the old stance. Note the stance and carry it to Phase 6.
+- **`<post_resolution>`**: A finding the user answered has already ratified the decision it added or changed; the user's choice is the ratification (the findings protocol's rule for sketch ledgers). The ratifying edit also adds or updates that option's Options entry and its column in the decision's criteria table, so Phase 5's comb finds the table consistent. Only a decision an Auto-apply finding added or changed is back at `**Ratified:** pending`. Run Phase 3 for those, if any, then continue to Phase 5. A finding the user accepted that changes a posture stance has already edited `## Posture`, but not the decisions that relied on the old stance. Note the stance and carry it to Phase 6.
 - **`<review_log>`**: `<feature_dir>/review-log.jsonl`
 - **`<ledger>`**: `<feature_dir>/design.md`
 
@@ -208,7 +208,7 @@ Agent:
 
     Go over it with a fine-toothed comb. Check:
     - Decisions, assumptions, and the summary are consistent: no contradictions, no decision restated elsewhere
-    - Each ratified sentence matches an option in its table, and the table scores every option on every criterion
+    - Each ratified sentence matches an option in its Options list, and the table scores every option on every criterion
     - Every judgment call the change needs is a decision, unless its case follows a stance in Posture; nothing else with more than one reasonable answer hides in Assumed or the summary
     - The Summary names a home for every new piece of state or behavior, and a home that doesn't fit is a decision, not a silent bolt-on
     - Each assumption has evidence

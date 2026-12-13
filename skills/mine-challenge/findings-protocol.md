@@ -71,7 +71,7 @@ match 1:1 with findings — no gaps.
 (`synthesis-procedure.md` step 3). Other producers may omit them; a finding
 without `**Likelihood:**` is resolved as if it were not `rare`.
 
-`**Deciding-factor:**`, `**Criteria:**`, and `**Pick-instead-if:**` follow
+`**Deciding-factor:**`, `**Options:**`, `**Criteria:**`, and `**Pick-instead-if:**` follow
 `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/presenting-decisions.md`.
 They are presentation fields, like `**Evidence:**`: synthesis fills them in
 before choosing the recommendation, and they are not written to the review log.
@@ -216,7 +216,7 @@ cite its existing home instead. In a sketch ledger, a finding that adds or
 changes a decision edits that decision's `### D<n>` block. When the user chose
 the option (a User-directed answer), that choice is the ratification:
 write the `**Ratified:**` sentence ("Chose X over Y, to achieve Q, accepting D.")
-in the same edit, and add or update that option's column in the decision's criteria table, so the sketch doesn't ask again and the comb finds the table consistent. Only an edit the user never
+in the same edit, and add or update that option's Options entry and its column in the decision's criteria table, so the sketch doesn't ask again and the comb finds the table consistent. Only an edit the user never
 chose between (an Auto-apply edit) sets `**Ratified:**` back to `pending`.
 
 **Show the finding before every question.** The findings file is never on the
@@ -230,8 +230,8 @@ User-directed `AskUserQuestion` below, send this with `SendUserMessage`
 - `**Deciding-factor:**`, the `**Options:**` list, the `**Criteria:**` table,
   `**Recommendation:**`, and `**Pick-instead-if:**`, in that order, copied from
   the findings file as markdown. The options come before the table because its
-  columns are only letters: a reader who meets the table first can't tell what
-  A and B are.
+  columns are only letters, so a reader who meets the table first can't tell
+  what A and B are.
 
 Synthesis wrote the table before it chose the recommendation, so it is the
 reasoning behind it, not a justification written afterwards.
