@@ -39,7 +39,7 @@ Send this with `SendUserMessage` before the `AskUserQuestion` call, per `rules/c
 **Pick B instead if** <condition>.
 ```
 
-Head the columns with letters only and define each option once in the list above. Keep cells to a short verdict ("Yes", "One method", "Raises at exit"); an explanation belongs in the situation or the recommendation. On a narrow screen the table stacks and repeats its column header in every row, so a full option name as a header gets printed once per criterion and buries the answers.
+Head the columns with letters only and define each option once in the list above. Keep cells to a short verdict ("Yes", "One method", "Raises at exit"); an explanation belongs in the situation or the recommendation. On a narrow screen the table stacks and repeats its column header in every row, so a full option name as a header gets printed once per criterion and pushes the verdicts out of view.
 
 Then ask the question. Keep option labels and descriptions short; the table carries the reasoning. Mark the recommended option by ending its label with ` (Recommended)`.
 
