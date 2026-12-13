@@ -51,14 +51,14 @@ Each finding is a top-level section:
 <!-- For User-directed findings, TENSION included: -->
 **Deciding-factor:** <what the recommendation optimizes>
 
+**Options:**
+- **A** *(recommended)*: <first option>
+- **B**: <second option>
+
 **Criteria:**
 | | A | B |
 |---|---|---|
 | <criterion> | <how A fares> | <how B fares> |
-
-**Options:**
-- **A** *(recommended)*: <first option>
-- **B**: <second option>
 
 **Recommendation:** <which option and why>
 **Pick-instead-if:** B: <condition under which B is the right call>
@@ -227,8 +227,11 @@ User-directed `AskUserQuestion` below, send this with `SendUserMessage`
 - The situation, from `**Why-it-matters:**` and `**When-it-bites:**`, in plain
   language a reader could follow a day later, with `**Evidence:**` where it helps.
   Spell out what any `D<n>` or finding number refers to.
-- `**Deciding-factor:**`, the `**Criteria:**` table, `**Recommendation:**`, and
-  `**Pick-instead-if:**`, copied from the findings file as markdown.
+- `**Deciding-factor:**`, the `**Options:**` list, the `**Criteria:**` table,
+  `**Recommendation:**`, and `**Pick-instead-if:**`, in that order, copied from
+  the findings file as markdown. The options come before the table because its
+  columns are only letters: a reader who meets the table first can't tell what
+  A and B are.
 
 Synthesis wrote the table before it chose the recommendation, so it is the
 reasoning behind it, not a justification written afterwards.
