@@ -79,12 +79,25 @@ SHELL_SHEBANG_RE = re.compile(r"^#!.*\b(?:ba)?sh\b")
 SHELL_SCRIPT_DIRS = ("scripts/hooks", "bin")
 
 
-def is_excluded_path(path: Path) -> bool:
-    return not EXCLUDED_DIR_NAMES.isdisjoint(path.parts)
+def is_excluded_path(path: Path, root: Path) -> bool:
+    """True for paths this lint shouldn't read.
+
+    That covers dependency and cache directories by name, and any other git
+    checkout nested under root: a linked worktree (its `.git` is a file) or a
+    clone (its `.git` is a directory). Those hold another branch's files, which
+    no commit to root's branch can fix. Root's own checkout is always linted,
+    so running this from inside a worktree checks that worktree.
+    """
+    if not EXCLUDED_DIR_NAMES.isdisjoint(path.parts):
+        return True
+    nested_dirs = path.relative_to(root).parents[:-1]  # every parent below root
+    return any((root / directory / ".git").exists() for directory in nested_dirs)
 
 
 def iter_markdown_files(root: Path) -> list[Path]:
-    return sorted(path for path in root.rglob("*.md") if not is_excluded_path(path))
+    return sorted(
+        path for path in root.rglob("*.md") if not is_excluded_path(path, root)
+    )
 
 
 def is_shell_script(path: Path) -> bool:
@@ -131,7 +144,11 @@ def iter_shell_scripts(root: Path) -> list[Path]:
             # twice.
             if path in seen:
                 continue
-            if path.is_file() and not is_excluded_path(path) and is_shell_script(path):
+            if (
+                path.is_file()
+                and not is_excluded_path(path, root)
+                and is_shell_script(path)
+            ):
                 seen.add(path)
                 scripts.append(path)
     return scripts
@@ -292,7 +309,7 @@ def main() -> int:
     agent_count = 0
 
     for path in root.rglob("SKILL.md"):
-        if is_excluded_path(path):
+        if is_excluded_path(path, root):
             continue
         skill_count += 1
         errors.extend(check_skill(path, root))

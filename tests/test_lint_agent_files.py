@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parent.parent
 SCRIPT = REPO_ROOT / "bin" / "lint-agent-files"
 SUBPROCESS_TIMEOUT_SECONDS = 30
@@ -478,3 +480,35 @@ def test_skill_reference_to_other_skill_through_config_dir_not_flagged(
     errors = module["check_skill"](path, tmp_path)
 
     assert errors == []
+
+
+@pytest.mark.parametrize(
+    "git_marker", ["file", "dir"], ids=["worktree", "nested-clone"]
+)
+def test_cli_skips_other_checkouts_under_root(tmp_path: Path, git_marker: str) -> None:
+    _write_skill(
+        tmp_path, "good-skill", "good-skill", '"Use when testing. Does a thing."'
+    )
+    other = tmp_path / ".claude" / "worktrees" / "old-branch"
+    other.mkdir(parents=True)
+    if git_marker == "file":
+        (other / ".git").write_text("gitdir: /elsewhere/.git/worktrees/old-branch\n")
+    else:
+        (other / ".git").mkdir()
+    bad_dir = other / "skills" / "bad"
+    bad_dir.mkdir(parents=True)
+    (bad_dir / "SKILL.md").write_text("no frontmatter, path /home/someone/x\n")
+    hooks = other / "scripts" / "hooks"
+    hooks.mkdir(parents=True)
+    (hooks / "h.sh").write_text("#!/bin/bash\ncat ~/.claude/settings.json\n")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "1 skill(s)" in result.stdout
