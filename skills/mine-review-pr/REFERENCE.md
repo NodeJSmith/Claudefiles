@@ -31,7 +31,7 @@ The user can flip any label when shaping the set.
 
 **Question form.** Used only when the user chooses at the shaping gate to post an open question to the author. The header is `**[Question] <title>**`, the first sentence is the one question, and the why says what was checked and why this session couldn't settle it.
 
-The footer is fixed: this exact wording, last line, its own paragraph.
+The footer's wording is fixed: this exact text, last line, its own paragraph. Leave it off every draft when the user or the project (CLAUDE.md, rules, saved memory) says comments shouldn't mention Claude; the comments then go out under the user's name alone.
 
 ---
 
