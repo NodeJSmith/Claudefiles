@@ -22,7 +22,7 @@
 
 [tools]
 uv = "0.13.15"
-prek = "0.4.12"
+prek = "0.6.1"
 gitleaks = "8.30.1"  # keep in step with the gitleaks rev in prek.toml
 
 [tasks."test:merge-settings"]
