@@ -109,6 +109,16 @@
         ]
       },
       {
+        "matcher": "Read|Edit|Write|Grep|Glob|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/cross-project-memory.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Read|Bash",
         "hooks": [
           {
