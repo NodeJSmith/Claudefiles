@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from merge_settings.merge import (
     compute_additions,
     concat_unique,
@@ -13,7 +12,6 @@ from merge_settings.merge import (
     merger,
     write_json,
 )
-
 
 # ---------------------------------------------------------------------------
 # merge_hook_entries

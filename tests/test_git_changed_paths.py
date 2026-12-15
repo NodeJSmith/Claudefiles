@@ -79,6 +79,7 @@ def test_git_changed_paths_rejects_repeated_dash_c(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         env=GIT_ENV,
+        check=False,
     )
 
     assert result.returncode == 1

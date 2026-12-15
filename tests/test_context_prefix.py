@@ -48,6 +48,7 @@ def run_hook(payload: dict) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         timeout=5,
+        check=False,
     )
 
 
@@ -125,7 +126,12 @@ def test_leaves_input_without_questions_untouched(tool_input):
 
 def test_invalid_json_exits_cleanly():
     result = subprocess.run(
-        [str(HOOK)], input="not json", capture_output=True, text=True, timeout=5
+        [str(HOOK)],
+        input="not json",
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
     )
     assert result.returncode == 0
     assert result.stdout == ""

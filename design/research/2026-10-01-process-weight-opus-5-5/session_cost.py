@@ -1,7 +1,7 @@
-import json
-import sys
 import glob
+import json
 import os
+import sys
 from collections import defaultdict
 
 # $/MTok: input, output, cache_write(5m), cache_read
@@ -22,35 +22,36 @@ def tier(m):
 def scan(path, agg, seen):
     first = last = None
     users = 0
-    for line in open(path):
-        try:
-            r = json.loads(line)
-        except Exception:
-            continue
-        ts = r.get("timestamp")
-        if ts:
-            first = first or ts
-            last = ts
-        if (
-            r.get("type") == "user"
-            and not r.get("isMeta")
-            and isinstance(r.get("message", {}).get("content"), str)
-        ):
-            users += 1
-        m = r.get("message") or {}
-        u = m.get("usage")
-        mid = m.get("id")
-        if r.get("type") != "assistant" or not u or not mid or mid in seen:
-            continue
-        seen.add(mid)
-        t = tier(m.get("model"))
-        if not t:
-            continue
-        a = agg[t]
-        a[0] += u.get("input_tokens", 0)
-        a[1] += u.get("output_tokens", 0)
-        a[2] += u.get("cache_creation_input_tokens", 0)
-        a[3] += u.get("cache_read_input_tokens", 0)
+    with open(path) as fh:
+        for line in fh:
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ts = r.get("timestamp")
+            if ts:
+                first = first or ts
+                last = ts
+            if (
+                r.get("type") == "user"
+                and not r.get("isMeta")
+                and isinstance(r.get("message", {}).get("content"), str)
+            ):
+                users += 1
+            m = r.get("message") or {}
+            u = m.get("usage")
+            mid = m.get("id")
+            if r.get("type") != "assistant" or not u or not mid or mid in seen:
+                continue
+            seen.add(mid)
+            t = tier(m.get("model"))
+            if not t:
+                continue
+            a = agg[t]
+            a[0] += u.get("input_tokens", 0)
+            a[1] += u.get("output_tokens", 0)
+            a[2] += u.get("cache_creation_input_tokens", 0)
+            a[3] += u.get("cache_read_input_tokens", 0)
     return first, last, users
 
 

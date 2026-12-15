@@ -100,6 +100,7 @@ def _run_context_tier(
         text=True,
         env=env,
         timeout=timeout,
+        check=False,
     )
 
 
@@ -401,6 +402,7 @@ class TestContextTierMissingSessionId:
             text=True,
             env=os.environ.copy(),
             timeout=5,
+            check=False,
         )
 
         assert result.returncode == 0
@@ -507,6 +509,7 @@ class TestContextWriterProducer:
                 text=True,
                 env=os.environ.copy(),
                 timeout=5,
+                check=False,
             )
 
             assert result.returncode == 0

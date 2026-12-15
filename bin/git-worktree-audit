@@ -118,7 +118,7 @@ class Worktree:
 def git(repo: str | Path, *args: str, allow_fail: bool = False) -> str:
     """Run git in `repo`. With allow_fail, a failure returns "" instead of raising."""
     result = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=False
     )
     if result.returncode != 0:
         if allow_fail:
@@ -129,7 +129,9 @@ def git(repo: str | Path, *args: str, allow_fail: bool = False) -> str:
 
 def git_ok(repo: str | Path, *args: str) -> bool:
     return (
-        subprocess.run(["git", "-C", str(repo), *args], capture_output=True).returncode
+        subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, check=False
+        ).returncode
         == 0
     )
 
@@ -162,6 +164,7 @@ def resolve_base(main_clone: Path) -> str:
         cwd=main_clone,
         capture_output=True,
         text=True,
+        check=False,
     )
     name = result.stdout.strip() if result.returncode == 0 else ""
     if not name:
@@ -245,6 +248,7 @@ def pr_lookup_for(main_clone: Path) -> Callable[[str], PullRequest | None] | Non
         [str(BIN_DIR / "git-platform"), "-C", str(main_clone)],
         capture_output=True,
         text=True,
+        check=False,
     )
     kind = result.stdout.strip()
     if kind == "github" and shutil.which("gh"):
@@ -579,7 +583,10 @@ def remove(repo: str | Path, paths: list[str], force: bool, delete_branch: bool)
         else:
             args = ["worktree", "remove", *(["--force"] if force else []), path]
             result = subprocess.run(
-                ["git", "-C", str(main_clone), *args], capture_output=True, text=True
+                ["git", "-C", str(main_clone), *args],
+                capture_output=True,
+                text=True,
+                check=False,
             )
             problem = result.stderr.strip() if result.returncode != 0 else None
         if problem:
