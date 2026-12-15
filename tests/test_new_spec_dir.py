@@ -18,7 +18,12 @@ def init_repo(tmp_path: Path) -> Path:
 
 def run_script(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(SCRIPT), *args], cwd=cwd, capture_output=True, text=True, env=GIT_ENV
+        [str(SCRIPT), *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        env=GIT_ENV,
+        check=False,
     )
 
 

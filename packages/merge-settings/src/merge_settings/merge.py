@@ -112,7 +112,8 @@ def load_json(path: Path) -> dict[str, Any] | None:
         raise ValueError(f"{path}: invalid JSON — {e}") from e
     if not isinstance(data, dict):
         msg = f"{path} must contain a JSON object, got {type(data).__name__}"
-        raise ValueError(msg)
+        # ValueError, not TypeError: it's bad file content like invalid JSON, and cli.py reports both the same way.
+        raise ValueError(msg)  # noqa: TRY004
     return data
 
 

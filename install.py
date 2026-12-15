@@ -52,7 +52,9 @@ GIT_TIMEOUT = 5
 def run_tool(cmd: list[str], timeout: int) -> tuple[bool, str]:
     """Run a subprocess. Returns (True, stdout), or (False, error detail) on any failure."""
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, check=False
+        )
     except subprocess.TimeoutExpired:
         return False, f"timed out after {timeout}s"
     except FileNotFoundError:

@@ -74,7 +74,7 @@ def facts(repo: Path, prs: dict | None = None) -> dict[str, dict]:
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(SCRIPT), *args], capture_output=True, text=True, env=GIT_ENV
+        [str(SCRIPT), *args], capture_output=True, text=True, env=GIT_ENV, check=False
     )
 
 
@@ -292,7 +292,10 @@ def test_branch_being_rebased_in_a_worktree_is_not_unattached(repo: Path) -> Non
     commit(wt, "README.md", "branch side\n")
     commit(repo, "README.md", "main side\n")
     rebase = subprocess.run(
-        ["git", "-C", str(wt), "rebase", "main"], capture_output=True, env=GIT_ENV
+        ["git", "-C", str(wt), "rebase", "main"],
+        capture_output=True,
+        env=GIT_ENV,
+        check=False,
     )
     assert (
         rebase.returncode != 0
