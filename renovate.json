@@ -1,0 +1,113 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Per-repo Renovate config, processed by a self-hosted Renovate runner (Dotfiles services/user/renovate).",
+    "chore(deps) commits keep dependency bumps out of feature history.",
+    "customManagers tracks each GitHub-hosted hook repo's rev in prek.toml against its tags: Renovate's built-in pre-commit manager only reads .pre-commit-config.yaml, so prek.toml pins would otherwise go stale silently.",
+    "Non-major updates automerge through GitHub auto-merge once the required checks pass, after minimumReleaseAge holds each release for 3 days. Updates with no release timestamp skip that hold (minimumReleaseAgeBehaviour timestamp-optional): Renovate has none for digest updates of GitHub Actions, and the default timestamp-required would hold those forever. Major updates also automerge for dev tooling only (Python dependency-groups, GitHub Actions action/workflow refs): a break fails CI. The Python runtime never automerges.",
+    "Groups keep related bumps in one PR: prek, prek-action and every prek.toml hook rev move together, and the gitleaks CLI in mise.toml joins them because it must match the gitleaks hook rev in prek.toml; GitHub Actions non-major updates are batched."
+  ],
+  "extends": [
+    "config:recommended"
+  ],
+  "schedule": [
+    "before 9am"
+  ],
+  "timezone": "America/New_York",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 0,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "customManagers": [
+    {
+      "description": "prek.toml hook repo revs (each `repo = \"https://github.com/...\"` line followed directly by its `rev = ...` line)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^prek\\.toml$/"
+      ],
+      "matchStrings": [
+        "repo = \"https://github\\.com/(?<depName>[^\"]+)\"\\nrev = \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Automerge non-major updates once the required checks pass",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge major updates of dev tooling once the required checks pass; runtime dependency majors stay manual",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchDepTypes": [
+        "dependency-groups",
+        "action",
+        "workflow"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "The Python runtime is upgraded deliberately and never automerged. matchDepNames, not matchPackageNames: the package names are python/cpython and actions/python-versions",
+      "matchDepNames": [
+        "python"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "prek tooling: every hook rev in prek.toml moves together",
+      "matchFileNames": [
+        "prek.toml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "prek tooling"
+    },
+    {
+      "description": "prek tooling: the prek CLI and gitleaks CLI (mise.toml) and prek's GitHub Action join the hook revs; gitleaks must match its prek.toml hook rev",
+      "matchDepNames": [
+        "prek",
+        "gitleaks",
+        "j178/prek-action"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "prek tooling"
+    },
+    {
+      "description": "Batch GitHub Actions non-major and digest updates into one PR (prek-action stays in prek tooling; the python-version runtime pin is excluded)",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "!j178/prek-action",
+        "!python"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "github-actions non-major"
+    }
+  ]
+}
