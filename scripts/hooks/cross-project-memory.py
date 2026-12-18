@@ -22,13 +22,14 @@ worktree under .claude/worktrees/ finds its main clone's memories.
 A long index is cut the way Claude Code cuts its own (see fit_index), so a
 second project's memories load exactly as they would have at session start.
 
-Bash paths are pulled from the command text: any token starting with "/" or "~"
-(see BASH_PATH_RE). A relative path in a Bash command is missed, which is rare
-enough to leave. File-tool paths resolve against the payload's cwd.
+Bash paths are pulled from the command text: any token starting with "/" or
+"~/" (see BASH_PATH_RE), so markdown like "~~struck~~" isn't taken for a path.
+A relative path in a Bash command is missed, which is rare enough to leave.
+File-tool paths resolve against the payload's cwd.
 
-Failures fail open: unreadable input or index files are skipped, and if the
-state file can't be written the index is injected again on a later call rather
-than never.
+Failures fail open: unreadable input or index files are skipped, as is a
+"~name" path whose user doesn't exist, and if the state file can't be written
+the index is injected again on a later call rather than never.
 """
 
 import json
@@ -40,9 +41,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 PATH_KEYS = ("file_path", "path", "notebook_path")
-# A "/" or "~" path token, preceded by start of string, whitespace, a quote, "=", ":" or "("
+# A "/" or "~/" path token, preceded by start of string, whitespace, a quote, "=", ":" or "("
 # so `--dir=/x` and `"$(cat /x)"` count. URLs (`https://h/p`) match too, but resolve to no project.
-BASH_PATH_RE = re.compile(r"""(?:^|[\s=:'"(])((?:~|/)[^\s'";|&)<>`]+)""")
+BASH_PATH_RE = re.compile(r"""(?:^|[\s=:'"(])((?:~/|/)[^\s'";|&)<>`]+)""")
 MAX_BASH_PATHS = 20
 # Claude Code's own limits for the MEMORY.md it loads (2.1.x); fit_index() applies them the same way.
 MAX_INDEX_LINES = 200
@@ -177,7 +178,10 @@ def main() -> None:
     for raw in touched_paths(
         str(payload.get("tool_name") or ""), payload["tool_input"]
     ):
-        memory = find_memory(resolve(raw, cwd), projects)
+        try:
+            memory = find_memory(resolve(raw, cwd), projects)
+        except RuntimeError:  # expanduser() on "~name" for a user that doesn't exist
+            continue
         if not memory or memory == home or str(memory.index) in seen:
             continue
         try:

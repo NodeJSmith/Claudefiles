@@ -126,6 +126,27 @@ def test_bash_command_paths_are_detected(tmp_path: Path) -> None:
     assert "- other memory" in context(out)
 
 
+def test_tilde_word_in_bash_command_is_not_a_path(tmp_path: Path) -> None:
+    config, home, other = make_projects(tmp_path)
+
+    out = run_hook(
+        config,
+        payload(home, "Bash", {"command": f"echo '~~done~~' > {other}/notes.md"}),
+    )
+
+    assert "- other memory" in context(out)
+
+
+def test_unknown_user_home_is_skipped(tmp_path: Path) -> None:
+    config, home, _ = make_projects(tmp_path)
+
+    out = run_hook(
+        config, payload(home, "Read", {"file_path": "~no-such-user-xyz/a.md"})
+    )
+
+    assert out == ""
+
+
 def test_project_without_memories_is_silent(tmp_path: Path) -> None:
     config, home, _ = make_projects(tmp_path)
     bare = tmp_path / "bare-repo"
