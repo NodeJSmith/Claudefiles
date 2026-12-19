@@ -1962,6 +1962,50 @@ class TestStaleBasePushCheck:
             ctx = _push_context(_run_push_check(cmd, tmp_path))
             assert "1 commit behind origin/main" in ctx, cmd
 
+    def test_finds_repo_from_quoted_git_dash_c_path_with_spaces(self, tmp_path):
+        root = tmp_path / "dir with spaces"
+        root.mkdir()
+        clone = _stale_fixture(root, behind=1)
+        for cmd in (f'git -C "{clone}" push', f"git -C '{clone}' push"):
+            ctx = _push_context(_run_push_check(cmd, tmp_path))
+            assert "1 commit behind origin/main" in ctx, cmd
+
+    def test_leaves_remote_tracking_refs_alone(self, tmp_path):
+        # A --force-with-lease without an explicit value leases against
+        # origin/<branch>; the hook moving that ref would let the push
+        # overwrite commits the clone never saw.
+        clone = _stale_fixture(tmp_path, behind=2)
+        other = tmp_path / "other"
+        _git(
+            tmp_path,
+            "clone",
+            "-q",
+            "-b",
+            "feat",
+            str(tmp_path / "origin.git"),
+            str(other),
+        )
+        _git(
+            other,
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        )
+        _git(other, "push", "-q", "origin", "feat")
+        before = _git(clone, "for-each-ref", "--format=%(refname) %(objectname)")
+        ctx = _push_context(_run_push_check("git push --force-with-lease", clone))
+        assert "2 commits behind origin/main" in ctx
+        assert "behind its own remote branch origin/feat" in ctx
+        assert (
+            _git(clone, "for-each-ref", "--format=%(refname) %(objectname)") == before
+        )
+
     def test_silent_when_up_to_date(self, tmp_path):
         clone = _stale_fixture(tmp_path, behind=0)
         result = _run_push_check("git push", clone)
