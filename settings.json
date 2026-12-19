@@ -42,7 +42,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/ccrecall-nudge.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 2000
+            "timeout": 2
           }
         ]
       },
@@ -52,7 +52,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/context-prefix.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 2000
+            "timeout": 2
           }
         ]
       },
@@ -62,12 +62,12 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/context-tier.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 2000
+            "timeout": 2
           },
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/tmux-drift-check.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 2000
+            "timeout": 2
           },
           {
             "type": "command",
@@ -84,7 +84,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/subagent-compaction-check.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -94,7 +94,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/bash-history-capture.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 3000
+            "timeout": 3
           }
         ]
       },
@@ -104,7 +104,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/project-docs-check.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -124,7 +124,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/redact-tool-output.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -156,12 +156,12 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/bash-history-capture.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 3000
+            "timeout": 3
           },
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/redact-tool-output.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -192,7 +192,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/tmux-autoname.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -201,7 +201,7 @@
           {
             "type": "command",
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/project-meta-prompt.sh\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'",
-            "timeout": 5000
+            "timeout": 5
           }
         ]
       },
@@ -209,7 +209,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 5000,
+            "timeout": 5,
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/config-dir-context.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'"
           }
         ]
@@ -265,7 +265,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 5000,
+            "timeout": 5,
             "command": "bash -c 'f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/hooks/config-dir-context.py\"; [ -x \"$f\" ] && exec \"$f\" || exit 0'"
           }
         ]
