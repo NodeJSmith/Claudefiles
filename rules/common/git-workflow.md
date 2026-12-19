@@ -1,6 +1,6 @@
 # Git Workflow
 
-Hook setup, the pre-commit review gate, issue creation, and PR content. Commit message format and local verification live in `commit-conventions.md`.
+Hook setup, the pre-commit review gate, force pushes, issue creation, and PR content. Commit message format and local verification live in `commit-conventions.md`.
 
 ## Pre-commit Hook Validation
 
@@ -43,6 +43,10 @@ A green code review does not mean challenge is unnecessary. A green test suite i
 Challenge exists to catch what a design reasoned out in one session misses: decisions that don't fit together, assumptions that break under change, features peers skip, edge cases nobody named. Tests and review don't look for these. The risk builds up wherever a session reasons out a design, and `mine-sketch` is where that design gets written down as a ledger for critics to test. Once a ledger exists, the critics run on it at sketch time and again on the built change, without asking. Offering to skip them to save friction is the failure to avoid. Outside a sketch, don't start one on your own initiative: a design you reasoned out that needs critics belongs in a ledger, so route it to sketch (`sketch-before-building.md`). A user asking for critics, or a skill that calls `/mine-challenge`, is not that case.
 
 The inline path in `sketch-before-building.md` has no challenge on purpose. Its decisions are independent and cheap to reverse, so a misjudged interaction between them costs a quick fix later, not a rewrite. In a personal-tool repo that holds for data and module reshapes too, since the user is the only consumer; that is why the rule keeps them inline there.
+
+## Force Pushes
+
+Whether to force-push is the user's call or the running skill's; this covers how. Use `git push --force-with-lease --force-if-includes`, never `--force` or a bare `--force-with-lease`. A bare lease only checks that the remote still matches your local `origin/<branch>`. Any fetch since your rebase (an editor's autofetch, a hook, a `git fetch` of your own) updates that ref to include commits you haven't integrated, so the lease passes and the push overwrites them. `--force-if-includes` also requires the remote tip to appear in your branch's reflog, so the push fails if you never integrated it. If it's rejected, read the new remote commits and integrate them. Don't drop the flag to get the push through.
 
 ## Issue Creation Conventions
 
