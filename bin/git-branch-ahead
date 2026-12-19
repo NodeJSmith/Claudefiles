@@ -40,7 +40,7 @@ Options:
   --no-fetch           Skip the network fetch; compare against local refs only.
   --default <branch>   Use this branch as the default instead of resolving
                         one via git-default-branch. Lets a caller that already
-                        knows the default (e.g. a session hook) avoid a second,
+                        knows the default (e.g. a script that already resolved it) avoid a second,
                         possibly-divergent resolution.
 
 Exit codes:

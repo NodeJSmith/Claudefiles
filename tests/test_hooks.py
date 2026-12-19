@@ -1874,3 +1874,175 @@ class TestMetaPromptPeers:
             assert result.returncode == 0
             assert 'header: "Project meta"' in result.stdout
             assert 'header: "Peers"' not in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# stale-base-push-check.sh / git-session-info.sh (lib/stale-base.sh) tests
+# ---------------------------------------------------------------------------
+
+STALE_PUSH_HOOK = REPO_ROOT / "scripts" / "hooks" / "stale-base-push-check.sh"
+SESSION_INFO_HOOK = REPO_ROOT / "scripts" / "hooks" / "git-session-info.sh"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        env=_git_env(),
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _stale_fixture(root: Path, behind: int) -> Path:
+    """A clone on branch `feat` (pushed, tracking origin/feat), with `behind`
+    commits pushed to origin/main by someone else after it branched. The clone
+    hasn't fetched them, so only a hook that fetches can see it's behind."""
+    origin = root / "origin.git"
+    _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+    seed = root / "seed"
+    _git(root, "clone", "-q", str(origin), str(seed))
+    _git_init(seed)
+    _git(seed, "branch", "-M", "main")
+    _git(seed, "push", "-q", "origin", "main")
+    clone = root / "clone"
+    _git(root, "clone", "-q", str(origin), str(clone))
+    for key, val in (("user.email", "test@test.com"), ("user.name", "test")):
+        _git(clone, "config", key, val)
+    _git(clone, "checkout", "-q", "-b", "feat")
+    _git(clone, "commit", "-q", "--allow-empty", "-m", "feat work")
+    _git(clone, "push", "-q", "-u", "origin", "feat")
+    for i in range(behind):
+        _git(seed, "commit", "-q", "--allow-empty", "-m", f"main {i}")
+    if behind:
+        _git(seed, "push", "-q", "origin", "main")
+    return clone
+
+
+def _stale_env() -> dict[str, str]:
+    env = _git_env()
+    env["PATH"] = f"{REPO_ROOT / 'bin'}:{env['PATH']}"  # git-default-branch
+    return env
+
+
+def _run_push_check(command: str, cwd: Path | str) -> subprocess.CompletedProcess:
+    payload = json.dumps(
+        {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+    )
+    return subprocess.run(
+        [str(STALE_PUSH_HOOK)],
+        input=payload,
+        capture_output=True,
+        text=True,
+        env=_stale_env(),
+        timeout=20,
+        check=False,
+    )
+
+
+def _push_context(result: subprocess.CompletedProcess) -> str:
+    assert result.returncode == 0
+    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+class TestStaleBasePushCheck:
+    def test_warns_when_behind_default(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=3)
+        ctx = _push_context(_run_push_check("git push", clone))
+        assert "STALE BRANCH" in ctx
+        assert "3 commits behind origin/main" in ctx
+
+    def test_finds_repo_from_git_dash_c_and_cd(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=1)
+        for cmd in (
+            f"git -C {clone} push",
+            f"cd '{clone}' && git push --force-with-lease",
+        ):
+            ctx = _push_context(_run_push_check(cmd, tmp_path))
+            assert "1 commit behind origin/main" in ctx, cmd
+
+    def test_silent_when_up_to_date(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=0)
+        result = _run_push_check("git push", clone)
+        assert result.returncode == 0
+        assert result.stdout.strip() == ""
+
+    def test_silent_for_non_push_commands(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=2)
+        for cmd in ("git stash push -m wip", "git status", "ls"):
+            result = _run_push_check(cmd, clone)
+            assert result.returncode == 0
+            assert result.stdout.strip() == "", cmd
+
+    def test_warns_when_upstream_branch_was_deleted(self, tmp_path):
+        # A deleted remote branch must not make the default-branch fetch fail.
+        clone = _stale_fixture(tmp_path, behind=2)
+        _git(tmp_path / "seed", "push", "-q", "origin", "--delete", "feat")
+        ctx = _push_context(_run_push_check("git push", clone))
+        assert "2 commits behind origin/main" in ctx
+
+    def test_warns_when_behind_own_remote_branch(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=0)
+        other = tmp_path / "other"
+        _git(
+            tmp_path,
+            "clone",
+            "-q",
+            "-b",
+            "feat",
+            str(tmp_path / "origin.git"),
+            str(other),
+        )
+        _git(
+            other,
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        )
+        _git(other, "push", "-q", "origin", "feat")
+        ctx = _push_context(_run_push_check("git push --force", clone))
+        assert "behind its own remote branch origin/feat" in ctx
+        assert "Branch feat is 1 commit" in ctx
+
+    def test_not_a_repo_is_silent(self, tmp_path):
+        result = _run_push_check("git push", tmp_path)
+        assert result.returncode == 0
+        assert result.stdout.strip() == ""
+
+
+class TestGitSessionInfoStaleBase:
+    def test_reports_and_warns_when_behind(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=4)
+        result = subprocess.run(
+            [str(SESSION_INFO_HOOK)],
+            cwd=clone,
+            capture_output=True,
+            text=True,
+            env=_stale_env(),
+            timeout=20,
+            check=False,
+        )
+        assert result.returncode == 0
+        first, _, rest = result.stdout.partition("\n")
+        assert first == "branch: feat · 1 ahead, 4 behind origin/main"
+        assert "STALE BRANCH" in rest
+
+    def test_up_to_date_has_no_warning(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=0)
+        result = subprocess.run(
+            [str(SESSION_INFO_HOOK)],
+            cwd=clone,
+            capture_output=True,
+            text=True,
+            env=_stale_env(),
+            timeout=20,
+            check=False,
+        )
+        assert result.stdout == "branch: feat · 1 ahead origin/main\n"
