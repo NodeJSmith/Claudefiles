@@ -17,6 +17,11 @@
 # When the default-branch fetch fails, the counts come from the last fetch and
 # both outputs say so.
 #
+# The fetches never move origin/* refs. A `git push --force-with-lease` with no
+# explicit value leases against origin/<branch>; if this check advanced that
+# ref just before the push, the lease would accept remote commits the clone
+# never saw and the push would overwrite them.
+#
 # The default branch always comes from git-default-branch (origin/HEAD), never
 # from an override: Orion repos differ (Prefect-2 uses develop, the tf-* repos
 # use main), and a wrong fixed default compares against a branch that doesn't
@@ -33,6 +38,19 @@ stale_base_net() {
   else
     GIT_TERMINAL_PROMPT=0 "$@"
   fi
+}
+
+# Fetch <branch> from origin into a temporary ref and print its sha. --refmap=
+# stops git from also updating origin/<branch> (see the header for why), and
+# --no-tags keeps the fetch from writing anything else. The ref name carries
+# the PID so hooks running at once in one clone don't delete each other's.
+stale_base_fetch_sha() {
+  local dir="$1" branch="$2" tmp="refs/stale-base/$$/$2" sha
+  stale_base_net git -C "$dir" fetch --quiet --no-tags --refmap= origin "+refs/heads/$branch:$tmp" > /dev/null 2>&1 ||
+    return 1
+  sha=$(git -C "$dir" rev-parse --verify --quiet "$tmp")
+  git -C "$dir" update-ref -d "$tmp" > /dev/null 2>&1
+  [ -n "$sha" ] && echo "$sha"
 }
 
 # "1 commit" / "44 commits"
@@ -62,23 +80,27 @@ stale_base_check() {
   case "$upstream_ref" in origin/*) upstream_branch="${upstream_ref#origin/}" ;; esac
 
   # Separate fetches: a branch whose remote copy was deleted makes a combined
-  # fetch fail outright, which would leave origin/<default> stale too.
-  local stale_note=""
-  stale_base_net git -C "$dir" fetch --quiet origin "$default" > /dev/null 2>&1 ||
+  # fetch fail outright, which would leave the default-branch counts stale too.
+  # `base` names the branch in messages; `base_rev` is what gets compared: the
+  # fresh fetch, else the last-fetched remote-tracking ref.
+  local base="origin/$default" base_rev stale_note=""
+  base_rev=$(stale_base_fetch_sha "$dir" "$default") || {
+    base_rev="$base"
     stale_note=" (couldn't reach origin; counts are from the last fetch)"
+  }
+  local upstream_rev="$upstream_ref"
   if [ -n "$upstream_branch" ] && [ "$upstream_branch" != "$default" ]; then
-    stale_base_net git -C "$dir" fetch --quiet origin "$upstream_branch" > /dev/null 2>&1
+    upstream_rev=$(stale_base_fetch_sha "$dir" "$upstream_branch") || upstream_rev="$upstream_ref"
   fi
 
-  local base="origin/$default"
-  if ! git -C "$dir" rev-parse --verify --quiet "$base" > /dev/null; then
+  if ! git -C "$dir" rev-parse --verify --quiet "$base_rev" > /dev/null; then
     STALE_BASE_STATUS="couldn't compare with $base"
     return 0
   fi
 
   local ahead behind
-  ahead=$(git -C "$dir" rev-list --count "$base..HEAD" 2> /dev/null) || ahead=0
-  behind=$(git -C "$dir" rev-list --count "HEAD..$base" 2> /dev/null) || behind=0
+  ahead=$(git -C "$dir" rev-list --count "$base_rev..HEAD" 2> /dev/null) || ahead=0
+  behind=$(git -C "$dir" rev-list --count "HEAD..$base_rev" 2> /dev/null) || behind=0
 
   local counts=()
   [ "$ahead" -gt 0 ] && counts+=("$ahead ahead")
@@ -104,7 +126,7 @@ stale_base_check() {
   # A branch tracking origin/<default> was already covered above.
   if [ -n "$upstream_ref" ] && [ "$upstream_ref" != "$base" ]; then
     local up_behind
-    up_behind=$(git -C "$dir" rev-list --count "HEAD..$upstream_ref" 2> /dev/null) || up_behind=0
+    up_behind=$(git -C "$dir" rev-list --count "HEAD..$upstream_rev" 2> /dev/null) || up_behind=0
     [ "$up_behind" -gt 0 ] &&
       msgs+=("$who is $(stale_base_commits "$up_behind") behind its own remote branch $upstream_ref. Pull or rebase onto it; a force push here would delete those remote commits.")
   fi
