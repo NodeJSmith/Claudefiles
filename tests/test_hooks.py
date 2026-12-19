@@ -1988,6 +1988,14 @@ class TestStaleBasePushCheck:
             ctx = _push_context(_run_push_check(cmd, tmp_path))
             assert UNFETCHED in ctx, cmd
 
+    def test_resolves_relative_repo_path_against_payload_cwd(self, tmp_path):
+        # The hook process runs elsewhere (pytest's cwd), so a relative path
+        # means something only against the payload's cwd.
+        _stale_fixture(tmp_path, behind=1)
+        for cmd in ("git -C clone push", "cd clone && git push"):
+            ctx = _push_context(_run_push_check(cmd, tmp_path))
+            assert UNFETCHED in ctx, cmd
+
     def test_finds_repo_from_quoted_git_dash_c_path_with_spaces(self, tmp_path):
         root = tmp_path / "dir with spaces"
         root.mkdir()
@@ -2087,6 +2095,31 @@ class TestStaleBasePushCheck:
             str(tmp_path / "origin.git"),
             str(other),
         )
+        _git(
+            other,
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        )
+        _git(other, "push", "-q", "origin", "feat")
+        ctx = _push_context(_run_push_check("git push --force", clone))
+        assert "Branch feat is behind its own remote branch origin/feat" in ctx
+
+    def test_checks_own_remote_branch_when_default_is_gone(self, tmp_path):
+        # origin renamed main to trunk; the clone's cached origin/HEAD still
+        # says main. Losing the default comparison must not skip the upstream one.
+        clone = _stale_fixture(tmp_path, behind=0)
+        origin = tmp_path / "origin.git"
+        _git(origin, "branch", "-m", "main", "trunk")
+        _git(origin, "symbolic-ref", "HEAD", "refs/heads/trunk")
+        other = tmp_path / "other"
+        _git(tmp_path, "clone", "-q", "-b", "feat", str(origin), str(other))
         _git(
             other,
             "-c",
