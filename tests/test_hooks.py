@@ -1898,7 +1898,7 @@ def _git(cwd: Path, *args: str) -> str:
 def _stale_fixture(root: Path, behind: int) -> Path:
     """A clone on branch `feat` (pushed, tracking origin/feat), with `behind`
     commits pushed to origin/main by someone else after it branched. The clone
-    hasn't fetched them, so only a hook that fetches can see it's behind."""
+    hasn't fetched them, so only a hook that asks origin can see it's behind."""
     origin = root / "origin.git"
     _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
     seed = root / "seed"
@@ -1918,6 +1918,23 @@ def _stale_fixture(root: Path, behind: int) -> Path:
     if behind:
         _git(seed, "push", "-q", "origin", "main")
     return clone
+
+
+UNFETCHED = "behind origin/main by commits this clone hasn't fetched"
+
+
+def _repo_state(clone: Path) -> str:
+    """Every ref, FETCH_HEAD and every object file: what a read-only check must leave alone."""
+    git_dir = clone / ".git"
+    fetch_head = git_dir / "FETCH_HEAD"
+    objects = sorted(str(f) for f in (git_dir / "objects").rglob("*") if f.is_file())
+    return "\n".join(
+        [
+            _git(clone, "for-each-ref", "--format=%(refname) %(objectname)"),
+            fetch_head.read_text() if fetch_head.exists() else "",
+            *objects,
+        ]
+    )
 
 
 def _stale_env() -> dict[str, str]:
@@ -1951,6 +1968,15 @@ class TestStaleBasePushCheck:
         clone = _stale_fixture(tmp_path, behind=3)
         ctx = _push_context(_run_push_check("git push", clone))
         assert "STALE BRANCH" in ctx
+        assert UNFETCHED in ctx
+
+    def test_counts_commits_the_clone_already_holds(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=3)
+        # The commits are local but origin/main is rewound, so the count has
+        # to come from origin's live tip, not the remote-tracking ref.
+        _git(clone, "fetch", "-q", "origin")
+        _git(clone, "update-ref", "refs/remotes/origin/main", "HEAD~1")
+        ctx = _push_context(_run_push_check("git push", clone))
         assert "3 commits behind origin/main" in ctx
 
     def test_finds_repo_from_git_dash_c_and_cd(self, tmp_path):
@@ -1960,7 +1986,7 @@ class TestStaleBasePushCheck:
             f"cd '{clone}' && git push --force-with-lease",
         ):
             ctx = _push_context(_run_push_check(cmd, tmp_path))
-            assert "1 commit behind origin/main" in ctx, cmd
+            assert UNFETCHED in ctx, cmd
 
     def test_finds_repo_from_quoted_git_dash_c_path_with_spaces(self, tmp_path):
         root = tmp_path / "dir with spaces"
@@ -1968,12 +1994,12 @@ class TestStaleBasePushCheck:
         clone = _stale_fixture(root, behind=1)
         for cmd in (f'git -C "{clone}" push', f"git -C '{clone}' push"):
             ctx = _push_context(_run_push_check(cmd, tmp_path))
-            assert "1 commit behind origin/main" in ctx, cmd
+            assert UNFETCHED in ctx, cmd
 
-    def test_leaves_remote_tracking_refs_alone(self, tmp_path):
-        # A --force-with-lease without an explicit value leases against
-        # origin/<branch>; the hook moving that ref would let the push
-        # overwrite commits the clone never saw.
+    def test_writes_nothing_to_the_repo(self, tmp_path):
+        # The hook runs just before the agent's own git command. A moved
+        # origin/<branch> defeats a bare --force-with-lease, and a rewritten
+        # FETCH_HEAD changes what `git merge FETCH_HEAD` merges.
         clone = _stale_fixture(tmp_path, behind=2)
         other = tmp_path / "other"
         _git(
@@ -1998,13 +2024,34 @@ class TestStaleBasePushCheck:
             "x",
         )
         _git(other, "push", "-q", "origin", "feat")
-        before = _git(clone, "for-each-ref", "--format=%(refname) %(objectname)")
+        before = _repo_state(clone)
         ctx = _push_context(_run_push_check("git push --force-with-lease", clone))
-        assert "2 commits behind origin/main" in ctx
+        assert UNFETCHED in ctx
         assert "behind its own remote branch origin/feat" in ctx
-        assert (
-            _git(clone, "for-each-ref", "--format=%(refname) %(objectname)") == before
+        assert _repo_state(clone) == before
+
+    def test_partial_clone_does_not_lazy_fetch(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=0)
+        origin = tmp_path / "origin.git"
+        _git(origin, "config", "uploadpack.allowFilter", "true")
+        partial = tmp_path / "partial"
+        _git(
+            tmp_path,
+            "clone",
+            "-q",
+            "--filter=tree:0",
+            "-b",
+            "feat",
+            f"file://{origin}",
+            str(partial),
         )
+        for i in range(2):
+            _git(clone, "commit", "-q", "--allow-empty", "-m", f"feat {i}")
+        _git(clone, "push", "-q", "origin", "feat")
+        before = _repo_state(partial)
+        ctx = _push_context(_run_push_check("git push", partial))
+        assert "behind its own remote branch origin/feat by commits" in ctx
+        assert _repo_state(partial) == before
 
     def test_silent_when_up_to_date(self, tmp_path):
         clone = _stale_fixture(tmp_path, behind=0)
@@ -2020,11 +2067,13 @@ class TestStaleBasePushCheck:
             assert result.stdout.strip() == "", cmd
 
     def test_warns_when_upstream_branch_was_deleted(self, tmp_path):
-        # A deleted remote branch must not make the default-branch fetch fail.
+        # A deleted remote branch must not hide the default-branch result, and
+        # isn't something to be behind.
         clone = _stale_fixture(tmp_path, behind=2)
         _git(tmp_path / "seed", "push", "-q", "origin", "--delete", "feat")
         ctx = _push_context(_run_push_check("git push", clone))
-        assert "2 commits behind origin/main" in ctx
+        assert UNFETCHED in ctx
+        assert "its own remote branch" not in ctx
 
     def test_warns_when_behind_own_remote_branch(self, tmp_path):
         clone = _stale_fixture(tmp_path, behind=0)
@@ -2052,8 +2101,7 @@ class TestStaleBasePushCheck:
         )
         _git(other, "push", "-q", "origin", "feat")
         ctx = _push_context(_run_push_check("git push --force", clone))
-        assert "behind its own remote branch origin/feat" in ctx
-        assert "Branch feat is 1 commit" in ctx
+        assert "Branch feat is behind its own remote branch origin/feat" in ctx
 
     def test_not_a_repo_is_silent(self, tmp_path):
         result = _run_push_check("git push", tmp_path)
@@ -2075,8 +2123,93 @@ class TestGitSessionInfoStaleBase:
         )
         assert result.returncode == 0
         first, _, rest = result.stdout.partition("\n")
-        assert first == "branch: feat · 1 ahead, 4 behind origin/main"
+        assert first == f"branch: feat · {UNFETCHED}"
         assert "STALE BRANCH" in rest
+
+    def test_unreachable_origin_falls_back_to_last_fetch(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=2)
+        _git(clone, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+        result = subprocess.run(
+            [str(SESSION_INFO_HOOK)],
+            cwd=clone,
+            capture_output=True,
+            text=True,
+            env=_stale_env(),
+            timeout=20,
+            check=False,
+        )
+        assert result.stdout == (
+            "branch: feat · 1 ahead origin/main"
+            " (couldn't reach origin; compared with the last fetch)\n"
+        )
+
+    def test_unreachable_origin_still_warns_from_last_fetch(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=2)
+        _git(clone, "fetch", "-q", "origin")
+        _git(clone, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+        result = subprocess.run(
+            [str(SESSION_INFO_HOOK)],
+            cwd=clone,
+            capture_output=True,
+            text=True,
+            env=_stale_env(),
+            timeout=20,
+            check=False,
+        )
+        note = " (couldn't reach origin; compared with the last fetch)"
+        first, _, rest = result.stdout.partition("\n")
+        assert first == f"branch: feat · 1 ahead, 2 behind origin/main{note}"
+        assert "2 commits behind origin/main" in rest
+        assert rest.rstrip().endswith(note)
+
+    def test_shallow_clone_is_not_called_behind(self, tmp_path):
+        # main's tip sits below the shallow boundary: missing locally, yet in
+        # feat's history, so "missing means behind" doesn't hold here.
+        clone = _stale_fixture(tmp_path, behind=0)
+        for i in range(3):
+            _git(clone, "commit", "-q", "--allow-empty", "-m", f"feat {i}")
+        _git(clone, "push", "-q", "origin", "feat")
+        shallow = tmp_path / "shallow"
+        _git(
+            tmp_path,
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            "--no-single-branch",
+            "-b",
+            "feat",
+            f"file://{tmp_path / 'origin.git'}",
+            str(shallow),
+        )
+        result = subprocess.run(
+            [str(SESSION_INFO_HOOK)],
+            cwd=shallow,
+            capture_output=True,
+            text=True,
+            env=_stale_env(),
+            timeout=20,
+            check=False,
+        )
+        assert result.stdout == (
+            "branch: feat · can't compare with origin/main in a shallow clone\n"
+        )
+
+    def test_exact_counts_once_fetched(self, tmp_path):
+        clone = _stale_fixture(tmp_path, behind=4)
+        _git(clone, "fetch", "-q", "origin")
+        result = subprocess.run(
+            [str(SESSION_INFO_HOOK)],
+            cwd=clone,
+            capture_output=True,
+            text=True,
+            env=_stale_env(),
+            timeout=20,
+            check=False,
+        )
+        first, _, rest = result.stdout.partition("\n")
+        assert first == "branch: feat · 1 ahead, 4 behind origin/main"
+        assert "4 commits behind origin/main" in rest
 
     def test_up_to_date_has_no_warning(self, tmp_path):
         clone = _stale_fixture(tmp_path, behind=0)

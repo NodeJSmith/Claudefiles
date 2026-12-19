@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SessionStart hook: display git repository context (worktree, branch,
-# ahead/behind against a freshly fetched default branch), plus an imperative
-# warning when the branch is behind (lib/stale-base.sh).
+# ahead/behind against origin's current default branch, read without
+# fetching), plus an imperative warning when the branch is behind
+# (lib/stale-base.sh).
 # No set -euo pipefail — failure should not block session start.
 
 git rev-parse --git-dir > /dev/null 2>&1 || exit 0

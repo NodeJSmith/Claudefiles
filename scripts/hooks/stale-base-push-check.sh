@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse hook (matcher: Bash): before a `git push`, fetch and warn the
+# PreToolUse hook (matcher: Bash): before a `git push`, ask origin and warn the
 # agent when the branch is behind the default branch or behind its own remote
 # branch. git-session-info.sh checks once at session start; this catches a
 # branch that went stale mid-session, or one cut from a stale local default.
@@ -8,7 +8,8 @@
 # most feature branches trail the default by a few commits, so blocking would
 # fire constantly and push the agent into rebasing on its own. A `git push`
 # inside quoted text (a commit message, an echo) also triggers the check; that
-# costs one fetch and a stray warning, so it isn't worth parsing shell quoting.
+# costs one `git ls-remote` and a stray warning, so it isn't worth parsing
+# shell quoting.
 #
 # Cursorfiles carries a port that differs only in Cursor's payload and output.
 #
