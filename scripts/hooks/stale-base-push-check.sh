@@ -19,8 +19,11 @@ command -v jq > /dev/null 2>&1 || exit 0
 input="$(cat || true)"
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2> /dev/null)" || exit 0
 
-# `git push`, `git -C dir push`, `git -c k=v push`; not `git stash push`.
-push_re='(^|[;&|([:space:]])git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'
+# `git push`, `git -C dir push`, `git -c k=v push`; not `git stash push`. An
+# option argument may be "double quoted" or 'single quoted' (a path with spaces);
+# keep this in step with path_re below, which reads the -C path itself.
+opt_arg_re='("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]]+)'
+push_re='(^|[;&|([:space:]])git([[:space:]]+-[Cc][[:space:]]+'"$opt_arg_re"')*[[:space:]]+push([[:space:]]|$)'
 [[ $cmd =~ $push_re ]] || exit 0
 
 hook_dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
