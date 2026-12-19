@@ -33,16 +33,22 @@ source "$hook_dir/lib/stale-base.sh" 2> /dev/null || exit 0
 
 # The repo the push runs in: `git -C <dir>`, else a leading `cd <dir> &&` (or
 # `;`), else the payload's cwd. A path is "double quoted", 'single quoted', or
-# bare; exactly one of those capture groups matches.
+# bare; exactly one of those capture groups matches. A relative path is
+# relative to the command's cwd (the payload's), not this hook's.
 path_re='"([^"]+)"|'"'"'([^'"'"']+)'"'"'|([^[:space:];&|]+)'
+cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2> /dev/null)"
+[ -n "$cwd" ] || cwd="$PWD"
 dir=""
 if [[ $cmd =~ git[[:space:]]+-C[[:space:]]+($path_re) ]] ||
   [[ $cmd =~ ^[[:space:]]*cd[[:space:]]+($path_re)[[:space:]]*(\&\&|\;) ]]; then
   dir="${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
 fi
-[ -n "$dir" ] || dir="$(printf '%s' "$input" | jq -r '.cwd // empty' 2> /dev/null)"
-[ -n "$dir" ] || dir="$PWD"
 dir="${dir/#\~/$HOME}"
+case "$dir" in
+  "") dir="$cwd" ;;
+  /*) ;;
+  *) dir="$cwd/$dir" ;;
+esac
 [ -d "$dir" ] || exit 0
 
 stale_base_check "$dir"

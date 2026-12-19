@@ -113,17 +113,18 @@ stale_base_check() {
   else
     base_sha=$(git -C "$dir" rev-parse --verify --quiet "$base")
   fi
-  if [ -z "$base_sha" ]; then
-    STALE_BASE_STATUS="couldn't compare with $base$stale_note"
-    return 0
+  # No default tip (say origin renamed it and the cached origin/HEAD is stale)
+  # leaves behind at 0; the upstream check below still runs.
+  local behind=0 ahead=""
+  if [ -n "$base_sha" ]; then
+    behind=$(stale_base_behind "$dir" "$base_sha")
+    [ "$behind" != "?" ] &&
+      ahead=$(stale_base_local_git -C "$dir" rev-list --count "$base_sha..HEAD" 2> /dev/null)
   fi
 
-  local behind ahead=""
-  behind=$(stale_base_behind "$dir" "$base_sha")
-  [ "$behind" != "?" ] &&
-    ahead=$(stale_base_local_git -C "$dir" rev-list --count "$base_sha..HEAD" 2> /dev/null)
-
-  if [ "$behind" = "?" ]; then
+  if [ -z "$base_sha" ]; then
+    STALE_BASE_STATUS="couldn't compare with $base$stale_note"
+  elif [ "$behind" = "?" ]; then
     STALE_BASE_STATUS="$(stale_base_behind_text "?" "$base")$stale_note"
   else
     local counts=()
