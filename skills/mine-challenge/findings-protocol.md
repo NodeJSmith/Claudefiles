@@ -227,11 +227,10 @@ User-directed `AskUserQuestion` below, send this with `SendUserMessage`
 - The situation, from `**Why-it-matters:**` and `**When-it-bites:**`, in plain
   language a reader could follow a day later, with `**Evidence:**` where it helps.
   Spell out what any `D<n>` or finding number refers to.
-- `**Deciding-factor:**`, the `**Options:**` list, the `**Criteria:**` table,
-  `**Recommendation:**`, and `**Pick-instead-if:**`, in that order, copied from
-  the findings file as markdown. The options come before the table because its
-  columns are only letters, so a reader who meets the table first can't tell
-  what A and B are.
+- `**Deciding-factor:**`, the `**Options:**` list, `**Recommendation:**`,
+  `**Pick-instead-if:**`, and the `**Criteria:**` table, copied from the findings
+  file as markdown in the order `presenting-decisions.md` shows them, which is
+  not the order the findings file stores them in.
 
 Synthesis wrote the table before it chose the recommendation, so it is the
 reasoning behind it, not a justification written afterwards.
