@@ -48,10 +48,10 @@ REMINDER = (
     "findings file aren't on their screen, and plain prose between tool calls shows only as a summary. "
     "Before the next decision or finding question, send it with SendUserMessage (plain prose if that "
     "tool isn't available): what exists today and what goes wrong in plain language, with no bare D<n> "
-    "or finding numbers, then the deciding factor, options table, recommendation, and when to pick "
-    "otherwise. For a rare-case batch, list each finding. If the user's answer was a question, or they "
-    "couldn't choose, answer it with new information in a SendUserMessage before asking again; "
-    "rewording the options doesn't answer it."
+    "or finding numbers, then the deciding factor, the options, the recommendation, when to pick "
+    "otherwise, and last the options table. For a rare-case batch, list each finding. If the user's "
+    "answer was a question, or they couldn't choose, answer it with new information in a "
+    "SendUserMessage before asking again; rewording the options doesn't answer it."
 )
 
 log = logging.getLogger("gate-reasoning-check")

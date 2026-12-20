@@ -154,7 +154,7 @@ Every decision starts as `**Ratified:** pending`.
 
 Take each `**Ratified:** pending` decision in order, one at a time. Never batch.
 
-1. Send the decision's rubric with `SendUserMessage` before the `AskUserQuestion` call: the situation, the deciding factor, the options list, the criteria × options table, the recommendation, and each "Pick X instead if", formatted per `presenting-decisions.md`. Do this for every decision. The ledger isn't on the user's screen, and this is their chance to push back on the reasoning, so write it in full, not summarized.
+1. Send the decision's rubric with `SendUserMessage` before the `AskUserQuestion` call: the situation, the deciding factor, the options list, the recommendation, each "Pick X instead if", and the criteria × options table, in the order and format `presenting-decisions.md` gives. Do this for every decision. The ledger isn't on the user's screen, and this is their chance to push back on the reasoning, so write it in full, not summarized.
 2. Ask:
 
    ```
