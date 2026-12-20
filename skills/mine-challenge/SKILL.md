@@ -180,9 +180,9 @@ Pass the procedure by path, not by restating it — a summary of the procedure c
 
 **PRIMARY OBJECTIVE** (include as opening paragraph): You MUST write a findings file to `<output path>` using the Write tool before you finish. If you do nothing else, write that file.
 
-**After synthesis subagent completes:** Verify the findings file exists at the output path. If missing (subagent returned text instead of writing), extract findings from the returned text: if it starts with `# Challenge Findings` and contains `**Format-version:**` write as-is (verify `**Likely-invalid:**` line is present; inject `**Likely-invalid:** 0` after the `**Format-version:**` line if missing); if it contains `## Finding` headings inject the header block (`**Format-version:** 5`, including `**Likely-invalid:** 0`) then write; otherwise stop with "Error: synthesis subagent did not produce findings in a writable format — re-run `/mine-challenge`."
+**After synthesis subagent completes:** Verify the findings file exists at the output path. If missing (subagent returned text instead of writing), extract findings from the returned text: if it starts with `# Challenge Findings` write as-is (verify `**Likely-invalid:**` line is present; inject `**Likely-invalid:** 0` after the title if missing); if it contains `## Finding` headings inject the header block (including `**Likely-invalid:** 0`) then write; otherwise stop with "Error: synthesis subagent did not produce findings in a writable format — re-run `/mine-challenge`."
 
-**Findings refresh.** When the inline resolution flow calls for a refresh (a convergence finding was re-evaluated and pending findings remain), dispatch a fresh synthesis subagent (`deep-worker`) with the findings file path, the target and its intent sources, and the instruction: "Read `${CLAUDE_SKILL_DIR}/synthesis-procedure.md` and follow its Refresh section." It rewrites the findings file in place.
+**Findings refresh.** When the inline resolution flow calls for a refresh (a convergence finding was re-evaluated and pending findings remain), dispatch a fresh synthesis subagent (`deep-worker`) with the findings file path, the target and its intent sources, the rework summary the flow describes, and the instruction: "Read `${CLAUDE_SKILL_DIR}/synthesis-procedure.md` and follow its Refresh section." It rewrites the findings file in place.
 
 ## Phase 4: Execute
 
@@ -192,7 +192,7 @@ Read the findings file. Announce: "Specialists selected: [names from triage]" an
 
 **If standalone mode** (direct user invocation, mine-grill, mine-sketch via challenge-gate.md, or any caller not passing --mode=passthrough):
 
-Read and follow the Inline Resolution Flow in `${CLAUDE_SKILL_DIR}/findings-protocol.md` exactly. After all findings are processed, report: "C convergence findings resolved (S findings superseded). Applied F clear fixes (R left out). Answered D decisions. K accepted as known limitations. M decisions skipped. L flagged as likely invalid." List critic report paths and findings file path.
+Read and follow the Inline Resolution Flow in `${CLAUDE_SKILL_DIR}/findings-protocol.md` exactly. After all findings are processed, report each of the shape line's categories with its outcome, leaving out any that are zero: convergence findings resolved (and findings superseded), clear fixes applied (and left out), decisions answered (and skipped), rare cases accepted as known limitations (and fixed), and findings flagged as likely invalid. List critic report paths and findings file path.
 
 ## Principles
 

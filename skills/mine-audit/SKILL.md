@@ -44,7 +44,6 @@ Then run `mktemp -d <scratchpad>/mine-audit-XXXXXX` and write `<tmpdir>/audit-re
 # Audit Findings
 **Target:** [project name or scope]
 **Date:** [today's date]
-**Format-version:** 5
 **Likely-invalid:** <count>
 
 ## Finding 1: [concise title]

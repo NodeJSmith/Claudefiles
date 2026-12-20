@@ -1,5 +1,3 @@
-<!-- findings-format-version: 5 -->
-
 # Findings Protocol
 
 Defines the findings file format used by challenge and other tools that
@@ -17,7 +15,6 @@ The canonical challenge header block:
 ```markdown
 # Challenge Findings
 
-**Format-version:** 5
 **Target:** <file path or description>
 **Critics:** <comma-separated critic names>
 **Likely-invalid:** <count>
@@ -36,6 +33,7 @@ Each finding is a top-level section:
 **Raised-by:** <critic-name>
 **visibility:** presented | likely-invalid  <!-- lowercase: runtime-written by synthesis, never changes -->
 **disposition:** pending | applied | accepted | skipped | filed  <!-- lowercase: runtime-written by synthesis/resolution; omit this line entirely for likely-invalid findings, which are NULL -->
+**Superseded-by:** Finding <M>  <!-- only on a finding a convergence's rework settled or made moot -->
 
 **Why-it-matters:** <consequence if left unfixed>
 
@@ -50,9 +48,9 @@ Each finding is a top-level section:
 <!-- For Auto-apply findings: -->
 **Better-approach:** <specific change to apply>
 
-**Preview:** <the edit as a short before → after>
+**Preview:** <the edit as before → after, every place it changes; this is the edit that gets applied>
 
-<!-- For every finding; the walkthrough shows them only for User-directed ones, TENSION included: -->
+<!-- For every finding; the walkthrough shows them only for User-directed ones: -->
 **Deciding-factor:** <what the recommendation optimizes>
 
 **Options:**
@@ -198,7 +196,7 @@ limitation usually the better answer. A HIGH `rare` finding is asked on its
 own either way: its consequence is large enough that the user should weigh
 the likelihood call themselves.
 
-Three kinds of finding are always asked, each because getting it wrong
+Four kinds of finding are always asked, each because getting it wrong
 silently costs more than a question:
 - CRITICAL severity: a broken core requirement is the user's call.
 - A fix that adds a guard, reset, or heuristic by which one component guesses
@@ -206,6 +204,9 @@ silently costs more than a question:
 - A finding that disputes the intent source itself (the ledger, spec, or
   docstring is what it says is wrong), so "do what it says" has nothing to
   stand on.
+- A finding whose premise or fix the classifying agent had to correct. The
+  critic got it wrong once, so the user answers the corrected version rather
+  than vetoing an edit whose correction they never saw.
 
 Convergence findings are asked too, in their own round.
 
@@ -239,28 +240,6 @@ the main finding numbers):
 The three evidence fields (`Claimed`, `Actually`, `Why-invalid`) are
 mandatory — if any are missing, the synthesizer has not met the evidence bar
 and the finding must stay in the main list.
-
-## Settled Section
-
-A findings refresh (see Inline Resolution Flow) moves every finding that no
-longer needs an answer out of the main sequence, so the main sequence holds only
-what is left to resolve. A `## Settled` section, before `## Likely Invalid`,
-keeps each one whole under its original number:
-
-    ## Settled
-
-    ### Finding 4: <title>
-    **Superseded-by:** Finding 1
-    <the finding's other fields, with its disposition>
-
-`**Superseded-by:**` names the convergence finding whose rework settled it or
-made it moot, whether the convergence round skipped it or the refresh did; only
-findings resolved on their own answer (the convergence findings themselves)
-have none. A finding the refresh moves here that was still pending
-gets `disposition: skipped`. Each finding left in the main sequence, renumbered
-from 1, gains `**Was:** Finding <its original number>` after its
-`**Raised-by:**`, so the review log can record every finding under the number
-the run started with.
 
 ## Inline Resolution Flow
 
@@ -335,7 +314,7 @@ open the discussion with the brief's recommendation. Then work through the
 re-evaluation with the user and apply what they settle on to the target.
 Accepting the limitation and documenting it is a valid outcome. Then set `disposition: applied`
 on the convergence finding and `disposition: skipped` on every finding in its
-`**Converges:**` list without prompting, with `**Superseded-by:** Finding <M>`
+`**Converges:**` list without prompting, adding `**Superseded-by:** Finding <M>`
 naming the convergence finding — the re-evaluation supersedes their
 individual fixes. This includes CRITICAL converging findings: the user decided
 them through the convergence prompt. A converging finding already resolved as
@@ -348,15 +327,22 @@ converging findings are still resolved later.
 
 **Findings refresh.** If any convergence was re-evaluated and pending findings
 remain, the remaining findings were written against a target that has since
-changed. Dispatch the classifying agent's refresh (`synthesis-procedure.md`, Refresh) with the
-findings file, the target, and its intent sources. It moves resolved findings
-and the ones the rework settled or made moot to a `## Settled` section,
-renumbers the rest, and reclassifies them; no critics rerun. Then re-read the
-findings file and send the shape line again with the new counts.
+changed. Dispatch the classifying agent's refresh (`synthesis-procedure.md`,
+Refresh) with the findings file, the target, its intent sources, and what this
+session knows about the rework: which convergence findings were re-evaluated,
+a few sentences on what was settled, and the rework's diff (or the edited
+sections of a doc). The refresh shouldn't have to infer what changed. It edits
+the findings file in place and never renumbers: a pending finding the rework
+settled or made moot gets `disposition: skipped` and `**Superseded-by:**`, and
+the rest are re-checked and reclassified; no critics rerun. Then re-read the
+findings file and send the shape line again with the new counts, naming each
+finding the refresh superseded and why in a line, so no finding drops out
+unseen.
 
 **Clear-fix batch.** When pending Auto-apply findings remain, send one
 `SendUserMessage` listing each: its number and title, what it fixes in a
-sentence of plain language, and its `**Preview:**` edit. The preview is what
+sentence of plain language, why it is a clear fix in a line from its
+`**Judgment:**`, and its `**Preview:**` edit. The preview is what
 the user approves, so copy it rather than summarizing it. Then ask once:
 
 ```
@@ -371,14 +357,15 @@ AskUserQuestion:
 ```
 
 On "Let me pick", ask which numbers to leave out (free text). Apply each
-approved fix's `**Better-approach:**` via the Edit tool and set
-`disposition: applied`. A fix left out is never applied and not asked again:
+approved fix's `**Preview:**` edit exactly as shown, via the Edit tool, and set
+`disposition: applied`. If a before-text is no longer in the file, don't write a
+different edit: tell the user which fix it was and set `disposition: skipped`. A fix left out is never applied and not asked again:
 set `disposition: skipped`, or `filed` and create an issue in the project's
 issue tracker if the user asks for one. With no Auto-apply findings, there is
 no batch.
 
 **Decisions** (`Classification: User-directed`, `disposition: pending`, not a
-convergence finding). Emit one AskUserQuestion per finding — do not batch.
+convergence finding). Emit one AskUserQuestion per finding — do not batch. When the clear-fix batch edited a place a finding's `**Evidence:**` cites, re-read it before showing the finding, and show the evidence as the file now reads.
 MEDIUM and TENSION `rare` findings wait for the Rare Findings batch below; a
 HIGH `rare` finding is asked here like any other. Ask:
 
@@ -398,9 +385,8 @@ AskUserQuestion:
 ```
 
 `N` counts the decisions asked so far and `{decisions}` is the decision count
-from the latest shape line; `K` is the number the finding had when the run
-started (its `**Was:**` number after a refresh), so the answer stays traceable
-to the first shape line and the review log. The convergence round uses the same prompt
+from the latest shape line; `K` is the finding's number in the findings file,
+which stays the same for the whole run, so every answer is traceable to it. The convergence round uses the same prompt
 with its own question wording.
 
 When the finding's Options end in `Accept as a known limitation`, that option

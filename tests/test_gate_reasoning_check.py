@@ -143,11 +143,6 @@ def test_finding_and_rare_batch_questions_are_gates(tmp_path):
             "Rare cases",
         )
     )
-    assert reminded(
-        run_hook(
-            tmp_path, [], "[Context: 30%] 5 clear fixes: apply them?", "Clear fixes"
-        )
-    )
 
 
 def test_non_gate_question_is_ignored(tmp_path):
@@ -253,7 +248,6 @@ def test_triggers_match_the_question_wording_in_the_skills():
     assert 'header: "D<n>"' in sketch
     assert 'Decision N/{decisions}: Finding K: <title> (<severity>)"' in protocol
     assert "Convergence N/{convergences}: Finding K: <title> (<severity>)" in protocol
-    assert '{count} clear fixes: apply them?"' in protocol
     assert "Rare case N/{walked}: Finding K: <title> (<severity>)" in protocol
     assert '{count} rare-case findings: accept the recommendations?"' in protocol
 
