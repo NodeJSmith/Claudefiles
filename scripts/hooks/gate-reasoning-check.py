@@ -31,7 +31,9 @@ import time
 from pathlib import Path
 
 # These match the question wording in mine-sketch and mine-challenge; the tests tie the two together.
-GATE_QUESTION = re.compile(r"\bDecision \d+\b|\bFinding \d+\b|\b\d+ rare-case finding")
+GATE_QUESTION = re.compile(
+    r"\bDecision \d+\b|\bFinding \d+\b|\b\d+ rare-case finding|\b\d+ clear fix"
+)
 GATE_HEADER = re.compile(r"^D\d+$")
 # Below a collapsed decision: its situation, deciding factor, recommendation, and "pick X instead if".
 MIN_REASONING_CHARS = 200
@@ -49,7 +51,7 @@ REMINDER = (
     "Before the next decision or finding question, send it with SendUserMessage (plain prose if that "
     "tool isn't available): what exists today and what goes wrong in plain language, with no bare D<n> "
     "or finding numbers, then the deciding factor, the options, the recommendation, when to pick "
-    "otherwise, and last the options table. For a rare-case batch, list each finding. If the user's "
+    "otherwise, and last the options table. For a rare-case or clear-fix batch, list each finding. If the user's "
     "answer was a question, or they couldn't choose, answer it with new information in a "
     "SendUserMessage before asking again; rewording the options doesn't answer it."
 )

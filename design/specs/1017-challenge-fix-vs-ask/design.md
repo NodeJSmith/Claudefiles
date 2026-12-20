@@ -262,8 +262,16 @@ Out of scope (follow-up issues): a pass that tries to refute each finding before
 
 ## Build
 
-- [ ] Implementation and tests committed
-- [ ] Docs
+- [x] Implementation and tests committed
+- [x] Docs (REFERENCE.md's mine-challenge row; the protocol and procedures are their own docs)
 - [ ] Ship-time challenge
 
+**Replay result (D6, D9):** three rounds, two blind runs per variant per round, on the spec 076 findings file and Dotfiles `38f3bc8e`, graded by an answer-key script. Every run asked Findings 1, 2 and 9. Round 1 (the ratified test as first written) left the rare tightening fixes stuck on their Accept recommendation, so no run passed. Round 2 patched three rules onto the test, and two runs applied Finding 12 with its D7-breaking part. Round 3 replaced the rules with the goal-first Finding Classification that shipped: A passed both runs (2 misroutes each, both asking a clear fix), B passed one of two (4 and 2). Variant A ships, by D6's own rule (fewer misroutes among passing runs). Every classifier also found that Findings 12, 15 and 20 rested on errors (12 misreads D7, 15's fix contradicts the ledger's report line, 20's premise is false), so the user corrected the answer key to count them as asks; D9's pass criterion is applied with that correction.
+
 **Calls made during the build:**
+- Finding Classification is written goal-first (the question, its reason, the costs behind the lean, and three always-ask cases with their reasons) rather than as a list of conditions: the user's direction after round 2, confirmed by round 3. D1's ask-triggers and D5's rare handling all survive as reasons.
+- A TENSION finding goes through the test like any other instead of always being asked: D1's test never made TENSION an ask-trigger, and two real sides already make it a decision.
+- A refresh moves resolved and mooted findings to a `## Settled` section under their original numbers and gives renumbered findings a `**Was:**` line, so the review log records every finding under the number the run started with (D7 asks for renumbering; the log needs a stable key).
+- A clear fix the user leaves out of the batch is logged with `chosen: "Left out of the clear-fix batch"`, so a query can tell it from a skipped decision.
+- The gate-reasoning hook also catches the clear-fix batch question, since that batch is only safe when its previews are on screen.
+- `mine-audit`'s findings header moves to Format-version 5 with the protocol; it writes neither new field, which the protocol allows for other producers.

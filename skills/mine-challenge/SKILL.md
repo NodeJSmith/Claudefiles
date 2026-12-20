@@ -154,7 +154,7 @@ If the generic persona directory is missing or empty, stop with: "Cannot launch 
 - Critic rules:
   1. **Cite evidence for every claim** — `file:line` for codebase claims; canonical URL for external patterns
   2. **Name the problem directly** — no hedging
-  3. **Propose a fix**: `Classification: Auto-apply | User-directed` + one-sentence fix or options
+  3. **Propose a fix**: a one-sentence fix, or options when you see a real choice. Synthesis decides whether it is applied or asked, against what the target is meant to do
   4. **Tag each finding**: severity (CRITICAL/HIGH/MEDIUM/TENSION), type, design-level
   5. **Structure each finding**: `**Why it matters**`, `**When it bites**`, `**Evidence**`, `**Design challenge**`. `When it bites` names the concrete trigger and how often it happens for this project in normal use ("every restart", "only if the link flaps mid-resync"); for a problem in the code's shape, it names who pays for it now ("every change to the cache rule"). Synthesis uses it to decide whether a fix is worth its code, so don't inflate it
   6. **Include a Pushback section**: findings you anticipate other critics raising that you'd disagree with
@@ -171,6 +171,7 @@ The synthesis subagent receives:
 - All critic report paths (`<tmpdir>/<slug>-report.md` for each critic)
 - Triage rationale and `target_summary`
 - Target type
+- The target (file paths, or the inline text) and its intent sources: the ledger with its Posture when the target is one or `--focus` names one, the `--focus` text, and the project's CLAUDE.md path. Whether a fix is a clear fix or a decision is judged against what the target is meant to do, which the critic reports alone don't say.
 - Output path: `<tmpdir>/challenge-results.md`
 - Contents of `<tmpdir>/validation-warnings.md` if it exists
 - The instruction: "Read `${CLAUDE_SKILL_DIR}/synthesis-procedure.md` and follow it exactly."
@@ -179,7 +180,9 @@ Pass the procedure by path, not by restating it — a summary of the procedure c
 
 **PRIMARY OBJECTIVE** (include as opening paragraph): You MUST write a findings file to `<output path>` using the Write tool before you finish. If you do nothing else, write that file.
 
-**After synthesis subagent completes:** Verify the findings file exists at the output path. If missing (subagent returned text instead of writing), extract findings from the returned text: if it starts with `# Challenge Findings` and contains `**Format-version:**` write as-is (verify `**Likely-invalid:**` line is present; inject `**Likely-invalid:** 0` after the `**Format-version:**` line if missing); if it contains `## Finding` headings inject the header block (including `**Likely-invalid:** 0`) then write; otherwise stop with "Error: synthesis subagent did not produce findings in a writable format — re-run `/mine-challenge`."
+**After synthesis subagent completes:** Verify the findings file exists at the output path. If missing (subagent returned text instead of writing), extract findings from the returned text: if it starts with `# Challenge Findings` and contains `**Format-version:**` write as-is (verify `**Likely-invalid:**` line is present; inject `**Likely-invalid:** 0` after the `**Format-version:**` line if missing); if it contains `## Finding` headings inject the header block (`**Format-version:** 5`, including `**Likely-invalid:** 0`) then write; otherwise stop with "Error: synthesis subagent did not produce findings in a writable format — re-run `/mine-challenge`."
+
+**Findings refresh.** When the inline resolution flow calls for a refresh (a convergence finding was re-evaluated and pending findings remain), dispatch a fresh synthesis subagent (`deep-worker`) with the findings file path, the target and its intent sources, and the instruction: "Read `${CLAUDE_SKILL_DIR}/synthesis-procedure.md` and follow its Refresh section." It rewrites the findings file in place.
 
 ## Phase 4: Execute
 
@@ -189,7 +192,7 @@ Read the findings file. Announce: "Specialists selected: [names from triage]" an
 
 **If standalone mode** (direct user invocation, mine-grill, mine-sketch via challenge-gate.md, or any caller not passing --mode=passthrough):
 
-Read and follow the Inline Resolution Flow in `${CLAUDE_SKILL_DIR}/findings-protocol.md` exactly. After all findings are processed, report: "Applied N findings. K accepted as known limitations. M skipped. L flagged as likely invalid." List critic report paths and findings file path.
+Read and follow the Inline Resolution Flow in `${CLAUDE_SKILL_DIR}/findings-protocol.md` exactly. After all findings are processed, report: "C convergence findings resolved (S findings superseded). Applied F clear fixes (R left out). Answered D decisions. K accepted as known limitations. M decisions skipped. L flagged as likely invalid." List critic report paths and findings file path.
 
 ## Principles
 
@@ -197,8 +200,7 @@ Read and follow the Inline Resolution Flow in `${CLAUDE_SKILL_DIR}/findings-prot
 2. **Direct** — name the problem, explain the consequence, move on
 3. **The better way** — every finding must name a pattern, approach, or structural alternative
 4. **Impact over consensus** — severity reflects consequence, not vote count
-5. **Err toward user input** — ambiguous resolution → User-directed
-6. **CRITICAL → always user-directed** — no exceptions
+5. **Ask only real decisions** — ask when the user's answer could change what the target does; everything else is a clear fix the user sees before it lands (`findings-protocol.md`, Finding Classification, which also lists what is always asked)
 
 ## Known Callers
 

@@ -167,6 +167,39 @@ def test_challenge_synthesis_fills_the_table_before_recommending() -> None:
         assert field in protocol, field
 
 
+# Spec 1017 D3, D7, D8: rework lands first, then the shown clear fixes, then
+# the decisions, then the rare batch.
+def test_challenge_resolves_convergence_then_clear_fixes_then_decisions() -> None:
+    flow = _section(_text(CHALLENGE_FINDINGS_PROTOCOL), "Inline Resolution Flow")
+    assert flow is not None
+    steps = [
+        "**Shape line.**",
+        "**Convergence round.**",
+        "**Findings refresh.**",
+        "**Clear-fix batch.**",
+        "**Decisions**",
+        "**Rare Findings**",
+    ]
+    positions = [flow.index(step) for step in steps]
+    assert positions == sorted(positions)
+    batch = flow[flow.index("**Clear-fix batch.**") : flow.index("**Decisions**")]
+    assert "**Preview:**" in batch
+
+
+# Spec 1017 D6: classification runs after options and validity, against the
+# target, and writes its reasoning down.
+def test_challenge_synthesis_classifies_last_with_a_judgment() -> None:
+    text = _text(CHALLENGE_SYNTHESIS_PROCEDURE)
+    classify = text.index("**Classify**")
+    assert text.index("**Validity assessment**") < classify
+    assert text.index("**Convergence check**") < classify
+    assert "**Judgment:**" in text[classify:]
+    protocol = _text(CHALLENGE_FINDINGS_PROTOCOL)
+    assert "**Format-version:** 5" in protocol
+    for field in ("**Judgment:**", "**Preview:**"):
+        assert field in protocol, field
+
+
 # AC#9: the challenge's Inline Resolution Flow references the ledger
 # template's Content Rules for design-doc targets.
 def test_challenge_inline_resolution_references_design_template_content_rules() -> None:
