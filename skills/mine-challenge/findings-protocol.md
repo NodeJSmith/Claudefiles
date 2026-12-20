@@ -358,8 +358,10 @@ AskUserQuestion:
 
 On "Let me pick", ask which numbers to leave out (free text). Apply each
 approved fix's `**Preview:**` edit exactly as shown, via the Edit tool, and set
-`disposition: applied`. If a before-text is no longer in the file, don't write a
-different edit: tell the user which fix it was and set `disposition: skipped`. A fix left out is never applied and not asked again:
+`disposition: applied`. A fix goes in whole or not at all: if any of its
+before-texts is no longer in the file, leave all of that fix's places as they
+were, don't write a different edit, tell the user which fix it was, and set
+`disposition: skipped`. A fix left out is never applied and not asked again:
 set `disposition: skipped`, or `filed` and create an issue in the project's
 issue tracker if the user asks for one. With no Auto-apply findings, there is
 no batch.
