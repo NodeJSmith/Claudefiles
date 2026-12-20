@@ -129,7 +129,10 @@ def test_decision_with_rubric_stays_silent(tmp_path):
 def test_finding_and_rare_batch_questions_are_gates(tmp_path):
     assert reminded(
         run_hook(
-            tmp_path, [], "[Context: 28%] Finding 4/8: Ordering (TENSION)", "senior-eng"
+            tmp_path,
+            [],
+            "[Context: 28%] Decision 4/8: Finding 6: Ordering (TENSION)",
+            "senior-eng",
         )
     )
     assert reminded(
@@ -243,7 +246,9 @@ def test_triggers_match_the_question_wording_in_the_skills():
     protocol = (REPO_ROOT / "skills/mine-challenge/findings-protocol.md").read_text()
     assert 'question: "Decision <N> of <M>:' in sketch
     assert 'header: "D<n>"' in sketch
-    assert 'Finding N/{total}: <title> (<severity>)"' in protocol
+    assert 'Decision N/{decisions}: Finding K: <title> (<severity>)"' in protocol
+    assert "Convergence N/{convergences}: Finding K: <title> (<severity>)" in protocol
+    assert "Rare case N/{walked}: Finding K: <title> (<severity>)" in protocol
     assert '{count} rare-case findings: accept the recommendations?"' in protocol
 
 

@@ -1,5 +1,3 @@
-<!-- findings-format-version: 4 -->
-
 # Findings Protocol
 
 Defines the findings file format used by challenge and other tools that
@@ -17,7 +15,6 @@ The canonical challenge header block:
 ```markdown
 # Challenge Findings
 
-**Format-version:** 4
 **Target:** <file path or description>
 **Critics:** <comma-separated critic names>
 **Likely-invalid:** <count>
@@ -36,6 +33,7 @@ Each finding is a top-level section:
 **Raised-by:** <critic-name>
 **visibility:** presented | likely-invalid  <!-- lowercase: runtime-written by synthesis, never changes -->
 **disposition:** pending | applied | accepted | skipped | filed  <!-- lowercase: runtime-written by synthesis/resolution; omit this line entirely for likely-invalid findings, which are NULL -->
+**Superseded-by:** Finding <M>  <!-- only on a finding a convergence's rework settled or made moot -->
 
 **Why-it-matters:** <consequence if left unfixed>
 
@@ -45,10 +43,14 @@ Each finding is a top-level section:
 
 **Design-challenge:** <what this reveals about the design's assumptions>
 
+**Judgment:** <the intent source the fix was judged against; the alternatives considered; whether the fix tightens existing code or adds machinery; why it is applied or asked; anything found wrong in the finding itself, and how its options were corrected>
+
 <!-- For Auto-apply findings: -->
 **Better-approach:** <specific change to apply>
 
-<!-- For User-directed findings, TENSION included: -->
+**Preview:** <the edit as before → after, every place it changes; this is the edit that gets applied>
+
+<!-- For every finding; the walkthrough shows them only for User-directed ones: -->
 **Deciding-factor:** <what the recommendation optimizes>
 
 **Options:**
@@ -70,6 +72,14 @@ match 1:1 with findings — no gaps.
 `**Likelihood:**` and `**When-it-bites:**` come from challenge synthesis
 (`synthesis-procedure.md` step 3). Other producers may omit them; a finding
 without `**Likelihood:**` is resolved as if it were not `rare`.
+
+`**Judgment:**` (every finding) and `**Preview:**` (every Auto-apply finding)
+are written by challenge's **classifying agent**, the one that applies Finding
+Classification below with the target loaded: the synthesis subagent
+(`synthesis-procedure.md` step 9). The judgment is
+where the user and a later review check why a fix was applied or asked; the
+preview is what the user approves in the clear-fix batch, so it shows the
+actual edit, not a summary of it. Other producers may omit both.
 
 `**Deciding-factor:**`, `**Options:**`, `**Criteria:**`, and `**Pick-instead-if:**` follow
 `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/presenting-decisions.md`.
@@ -98,7 +108,9 @@ field after `**Raised-by:**`:
 ```
 
 Convergence findings come first in the main list. They ask whether the
-mechanism should be re-evaluated; they do not prescribe a replacement.
+mechanism should be re-evaluated; they do not prescribe a replacement. The
+classifying agent weighs re-evaluating against patching each member with the
+target loaded, and its `**Judgment:**` says which way the target points and why.
 
 ## Severity Taxonomy
 
@@ -149,27 +161,54 @@ enter the resolution flow:
 
 ## Finding Classification
 
-The synthesis subagent classifies each finding as `Auto-apply` or
-`User-directed` using these criteria. `synthesis-procedure.md` step 3 mirrors
-them — change both together.
+Each finding is `Auto-apply` (a clear fix, applied once the user approves it in
+the clear-fix batch) or `User-directed` (a decision, asked on its own). This
+section is the test's one home; the procedures that classify cite it rather
+than restate it.
 
-**Auto-apply** when ALL of the following hold:
-- Fix is localized (one section, one field, one line)
-- Critics agree on the fix (no meaningful dissent)
-- Severity is not CRITICAL
-- Fix introduces no behavior change to the design's intent
-- Likelihood is not `rare`
-- Fix adds no state, setting, validator, or new mechanism and no guard, reset, or heuristic by which one component guesses at another's state
+The user wants clear fixes done and their attention spent only on choices that
+change what the target does. So ask one question of each finding: would the
+user want a say in this, or just want it fixed? Judge it against the target's
+intent sources (the ledger and its Posture when there is one, the `--focus`
+text, the project's CLAUDE.md frontmatter, and the target's own spec,
+docstrings, and evident intent), not against the critic's framing: critics
+argue for their findings.
 
-**User-directed** when ANY of the following hold:
-- Fix requires a judgment call between competing approaches
-- Severity is CRITICAL
-- Likelihood is `rare` (this includes every `Audience assumption:` finding), so the user can accept it as a limitation instead of carrying a fix
-- Fix touches multiple sections or has design-level implications
-- Fix adds state, a setting, a validator, or a new mechanism, or a guard, reset, or heuristic that guesses at another component's state
-- Critics disagreed on the resolution
+A fix that makes the target do what it already says it should is a clear fix,
+whatever its size. So is a defect with one credible fix. An option that does
+less (rewords the docs to match the defect, pins it with a test, accepts it)
+or the same fix at a different size is always available and doesn't by itself
+make a decision. A decision is where the options lead to target behavior a
+user could reasonably want either way, or where the answer turns on a fact
+only the user has. A critic's Pushback against the fix means a reviewer
+already wanted it the other way, so it is a decision too.
 
-TENSION findings always classify as User-directed.
+Lean toward a clear fix when unsure. The batch shows each edit before it lands,
+so a wrong lean costs one rejected line, while a needless question costs a
+decision the user almost always answers with the recommendation. Lean toward
+asking only when unsure whether the fix changes what the target is meant to do.
+
+`rare` findings weigh one more cost: a fix for a rare case is code every later
+reader carries. A fix that only tightens existing code costs almost nothing to
+carry, so judge it like any other. A fix that adds
+machinery for a rare case is a decision, with accepting it as a known
+limitation usually the better answer. A HIGH `rare` finding is asked on its
+own either way: its consequence is large enough that the user should weigh
+the likelihood call themselves.
+
+Four kinds of finding are always asked, each because getting it wrong
+silently costs more than a question:
+- CRITICAL severity: a broken core requirement is the user's call.
+- A fix that adds a guard, reset, or heuristic by which one component guesses
+  at another's state: a fix like that can become the next root cause.
+- A finding that disputes the intent source itself (the ledger, spec, or
+  docstring is what it says is wrong), so "do what it says" has nothing to
+  stand on.
+- A finding whose premise or fix the classifying agent had to correct. The
+  critic got it wrong once, so the user answers the corrected version rather
+  than vetoing an edit whose correction they never saw.
+
+Convergence findings are asked too, in their own round.
 
 ## Validity Assessment
 
@@ -205,19 +244,24 @@ and the finding must stay in the main list.
 ## Inline Resolution Flow
 
 After synthesis completes and the findings file is written, challenge resolves
-findings in order.
+findings in this order: the shape line, the convergence round, a findings
+refresh if a convergence was re-evaluated, the clear-fix batch, the decisions,
+and the rare batch. Rework lands before anything else is resolved, so every
+later answer is about the target as it now is.
 
 **Design-doc targets.** When the target type is `design-doc` (see
 `skills/mine-challenge/SKILL.md`'s target-type table), every edit below —
-Auto-apply and User-directed alike — follows the Content Rules in
+clear fixes and decisions alike — follows the Content Rules in
 `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-sketch/design-template.md`. In
 particular, don't restate a fact that already lives elsewhere in the doc —
 cite its existing home instead. In a sketch ledger, a finding that adds or
 changes a decision edits that decision's `### D<n>` block. When the user chose
 the option (a User-directed answer), that choice is the ratification:
 write the `**Ratified:**` sentence ("Chose X over Y, to achieve Q, accepting D.")
-in the same edit, and add or update that option's Options entry and its column in the decision's criteria table, so the sketch doesn't ask again and the comb finds the table consistent. Only an edit the user never
-chose between (an Auto-apply edit) sets `**Ratified:**` back to `pending`.
+in the same edit, and add or update that option's Options entry and its column in the decision's criteria table, so the sketch doesn't ask again and the comb finds the table consistent. An applied clear fix leaves the decision's
+`**Ratified:**` as it is: it makes the ledger say what the decision already
+chose, and mine-sketch's ledger gate shows the whole ledger whenever a clear fix
+was applied, which is where a misclassified edit gets caught.
 
 **Show the finding before every question.** The findings file is never on the
 user's screen, and a finding's title rarely says enough on its own. Before each
@@ -227,6 +271,10 @@ User-directed `AskUserQuestion` below, send this with `SendUserMessage`
 - The situation, from `**Why-it-matters:**` and `**When-it-bites:**`, in plain
   language a reader could follow a day later, with `**Evidence:**` where it helps.
   Spell out what any `D<n>` or finding number refers to.
+- `**Judgment:**`: why it is asked, and anything the classifying agent found
+  wrong in the finding itself (a false premise, a fix that doesn't work as
+  written). The user is answering the finding as corrected, so the correction
+  goes in front of them.
 - `**Deciding-factor:**`, the `**Options:**` list, `**Recommendation:**`,
   `**Pick-instead-if:**`, and the `**Criteria:**` table, copied from the findings
   file as markdown in the order `presenting-decisions.md` shows them, which is
@@ -247,17 +295,85 @@ affected table rows, then the recommendation, and say what changed. Synthesis
 writes `unknown` for peers it had no source for. Before putting a finding to
 the user, look up the `unknown` peer cells that could change its recommendation.
 
-**Auto-apply** (`Classification: Auto-apply`, `disposition: pending`): Apply
-`better-approach` via Edit tool silently. Set `disposition: applied`. No prompt.
+**Shape line.** Before the first question, send the run's shape with
+`SendUserMessage`: how many convergence findings, clear fixes (Auto-apply),
+decisions (the other User-directed findings, HIGH `rare` ones included), and
+rare cases (the Rare Findings batch) there are, e.g. "1 convergence, 5 clear
+fixes, 6 decisions, 2 rare cases". This is the user's first read of what the
+run will ask of them, so it counts only what they will actually be asked.
 
-**User-directed** (`Classification: User-directed`, `disposition: pending`): Emit
-one AskUserQuestion per finding — do not batch. MEDIUM and TENSION `rare` findings
-wait for the Rare Findings batch below; a HIGH `rare` finding is asked here like any other,
-with its Accept option still recommended. Ask:
+**Convergence round.** Ask each convergence finding first, with the
+decision prompt below and the question
+`Convergence N/{convergences}: Finding K: <title> (<severity>)`. Its
+`**Judgment:**` is the classifying agent's read of whether the target points to
+re-evaluating or to patching each member. If the user picks
+**A** (re-evaluate the mechanism), first check prior art when it applies, per
+`${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-prior-art/SKILL.md` (Invoking From
+a Convergence Gate): invoke `/mine-prior-art` with the topic it describes, and
+open the discussion with the brief's recommendation. Then work through the
+re-evaluation with the user and apply what they settle on to the target.
+Accepting the limitation and documenting it is a valid outcome. Then set `disposition: applied`
+on the convergence finding and `disposition: skipped` on every finding in its
+`**Converges:**` list without prompting, adding `**Superseded-by:** Finding <M>`
+naming the convergence finding — the re-evaluation supersedes their
+individual fixes. This includes CRITICAL converging findings: the user decided
+them through the convergence prompt. A converging finding already resolved as
+part of an earlier convergence finding keeps that resolution. After the flow,
+recommend a re-challenge (`--re-challenge`) of the reworked target as a line in
+the final report, not a prompt. If the user picks **B**, set
+`disposition: applied`; the converging findings are resolved later by their own
+classification. Skip and File as issue behave as for any other finding, and the
+converging findings are still resolved later.
+
+**Findings refresh.** If any convergence was re-evaluated and pending findings
+remain, the remaining findings were written against a target that has since
+changed. Dispatch the classifying agent's refresh (`synthesis-procedure.md`,
+Refresh) with the findings file, the target, its intent sources, and what this
+session knows about the rework: which convergence findings were re-evaluated,
+a few sentences on what was settled, and the rework's diff (or the edited
+sections of a doc). The refresh shouldn't have to infer what changed. It edits
+the findings file in place and never renumbers: a pending finding the rework
+settled or made moot gets `disposition: skipped` and `**Superseded-by:**`, and
+the rest are re-checked and reclassified; no critics rerun. Then re-read the
+findings file and send the shape line again with the new counts, naming each
+finding the refresh superseded and why in a line, so no finding drops out
+unseen.
+
+**Clear-fix batch.** When pending Auto-apply findings remain, send one
+`SendUserMessage` listing each: its number and title, what it fixes in a
+sentence of plain language, why it is a clear fix in a line from its
+`**Judgment:**`, and its `**Preview:**` edit. The preview is what
+the user approves, so copy it rather than summarizing it. Then ask once:
 
 ```
 AskUserQuestion:
-  question: "Finding N/{total}: <title> (<severity>)"
+  question: "{count} clear fixes: apply them?"
+  header: "Clear fixes"
+  options:
+    - label: "Apply all (Recommended)"
+      description: "Apply every listed edit"
+    - label: "Let me pick"
+      description: "Name the numbers to leave out; apply the rest"
+```
+
+On "Let me pick", ask which numbers to leave out (free text). Apply each
+approved fix's `**Preview:**` edit exactly as shown, via the Edit tool, and set
+`disposition: applied`. A fix goes in whole or not at all: if any of its
+before-texts is no longer in the file, leave all of that fix's places as they
+were, don't write a different edit, tell the user which fix it was, and set
+`disposition: skipped`. A fix left out is never applied and not asked again:
+set `disposition: skipped`, or `filed` and create an issue in the project's
+issue tracker if the user asks for one. With no Auto-apply findings, there is
+no batch.
+
+**Decisions** (`Classification: User-directed`, `disposition: pending`, not a
+convergence finding). Emit one AskUserQuestion per finding — do not batch. When the clear-fix batch edited a place a finding's `**Evidence:**` cites, re-read it before showing the finding, and show the evidence as the file now reads.
+MEDIUM and TENSION `rare` findings wait for the Rare Findings batch below; a
+HIGH `rare` finding is asked here like any other. Ask:
+
+```
+AskUserQuestion:
+  question: "Decision N/{decisions}: Finding K: <title> (<severity>)"
   header: "<raised-by>"
   options:
     - label: "A: <Option A text>"
@@ -269,6 +385,11 @@ AskUserQuestion:
     - label: "File as issue"
       description: "Create an issue for this finding"
 ```
+
+`N` counts the decisions asked so far and `{decisions}` is the decision count
+from the latest shape line; `K` is the finding's number in the findings file,
+which stays the same for the whole run, so every answer is traceable to it. The convergence round uses the same prompt
+with its own question wording.
 
 When the finding's Options end in `Accept as a known limitation`, that option
 takes Skip's place: accepting is the recorded form of not fixing, and the menu
@@ -283,30 +404,12 @@ That suffix is display-only: strip it before recording `chosen`, so `chosen`
 matches `recommended` when the user follows the recommendation.
 
 For a `No call` finding, mark no option, and end the question with the fact it
-depends on: `Finding N/{total}: <title> (<severity>) — <the fact>`.
+depends on: `Decision N/{decisions}: Finding K: <title> (<severity>) — <the fact>`.
 
 Apply chosen option via Edit tool. Set `disposition: applied` for options
 (`accepted` for an `Accept as a known limitation` option, recorded as in Rare
 Findings below), `disposition: skipped` for Skip, or `disposition: filed` + create an issue in
 the project's issue tracker for File as issue. Continue to next finding.
-
-**Convergence findings** use the User-directed prompt above. If the user picks
-**A** (re-evaluate the mechanism), first check prior art when it applies, per
-`${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-prior-art/SKILL.md` (Invoking From
-a Convergence Gate): invoke `/mine-prior-art` with the topic it describes, and
-open the discussion with the brief's recommendation. Then work through the
-re-evaluation with the user and apply what they settle on to the target.
-Accepting the limitation and documenting it is a valid outcome. Then set `disposition: applied`
-on the convergence finding and `disposition: skipped` on every finding in its
-`**Converges:**` list without prompting — the re-evaluation supersedes their
-individual fixes. This includes CRITICAL converging findings: the user decided
-them through the convergence prompt. A converging finding already resolved as
-part of an earlier convergence finding keeps that resolution. After the flow,
-recommend a re-challenge (`--re-challenge`) of the reworked target as a line in
-the final report, not a prompt. If the user picks
-**B**, set `disposition: applied` and resolve the converging findings
-individually as they come up. Skip and File as issue behave as for any other
-finding, and the converging findings still come up individually.
 
 **Rare Findings** (User-directed, `Severity: MEDIUM` or `TENSION`, likelihood
 `rare`, `disposition: pending`). Resolve these after every other finding, as one
@@ -334,7 +437,8 @@ AskUserQuestion:
 
 For "Accept recommendations", carry out each finding's recommended option
 without prompting. For "Let me pick", ask which numbers to walk (free text),
-run the User-directed prompt for each of those, and carry out the recommended
+run the decision prompt for each of those with the question
+`Rare case N/{walked}: Finding K: <title> (<severity>)`, and carry out the recommended
 option for the rest. Carrying out `Accept as a known limitation` records the
 limitation where the target keeps its trade-offs: when the target is a sketch
 ledger, in the `accepting …` clause of the affected decision's `**Ratified:**`
