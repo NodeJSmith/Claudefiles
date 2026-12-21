@@ -79,7 +79,9 @@ Classification below with the target loaded: the synthesis subagent
 (`synthesis-procedure.md` step 9). The judgment is
 where the user and a later review check why a fix was applied or asked; the
 preview is what the user approves in the clear-fix batch, so it shows the
-actual edit, not a summary of it. Other producers may omit both.
+actual edit, not a summary of it. Other producers may omit both. An Auto-apply
+finding without `**Preview:**` has no edit to approve, so it is resolved as if it
+were User-directed, everywhere the flow selects findings.
 
 `**Deciding-factor:**`, `**Options:**`, `**Criteria:**`, and `**Pick-instead-if:**` follow
 `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/presenting-decisions.md`.
@@ -180,8 +182,7 @@ less (rewords the docs to match the defect, pins it with a test, accepts it)
 or the same fix at a different size is always available and doesn't by itself
 make a decision. A decision is where the options lead to target behavior a
 user could reasonably want either way, or where the answer turns on a fact
-only the user has. A critic's Pushback against the fix means a reviewer
-already wanted it the other way, so it is a decision too.
+only the user has.
 
 Lean toward a clear fix when unsure. The batch shows each edit before it lands,
 so a wrong lean costs one rejected line, while a needless question costs a
@@ -192,13 +193,15 @@ asking only when unsure whether the fix changes what the target is meant to do.
 reader carries. A fix that only tightens existing code costs almost nothing to
 carry, so judge it like any other. A fix that adds
 machinery for a rare case is a decision, with accepting it as a known
-limitation usually the better answer. A HIGH `rare` finding is asked on its
-own either way: its consequence is large enough that the user should weigh
-the likelihood call themselves.
+limitation usually the better answer.
 
-Four kinds of finding are always asked, each because getting it wrong
-silently costs more than a question:
+These findings are always asked, each because getting it wrong silently costs
+more than a question:
 - CRITICAL severity: a broken core requirement is the user's call.
+- HIGH severity with `rare` likelihood: its consequence is large enough that
+  the user should weigh the likelihood call themselves.
+- A critic's Pushback against the fix, which means a reviewer already wanted it
+  the other way.
 - A fix that adds a guard, reset, or heuristic by which one component guesses
   at another's state: a fix like that can become the next root cause.
 - A finding that disputes the intent source itself (the ledger, spec, or
@@ -207,8 +210,8 @@ silently costs more than a question:
 - A finding whose premise or fix the classifying agent had to correct. The
   critic got it wrong once, so the user answers the corrected version rather
   than vetoing an edit whose correction they never saw.
-
-Convergence findings are asked too, in their own round.
+- A convergence finding, in its own round: it asks whether to rethink the
+  mechanism several findings share.
 
 ## Validity Assessment
 
@@ -414,9 +417,7 @@ the project's issue tracker for File as issue. Continue to next finding.
 **Rare Findings** (User-directed, `Severity: MEDIUM` or `TENSION`, likelihood
 `rare`, `disposition: pending`). Resolve these after every other finding, as one
 batch: a pile of individually reasonable guards for unlikely cases is how a
-design bloats, and walking each one invites accepting each one. HIGH rare
-findings stay out of the batch: their consequence is large enough that the user
-should weigh the likelihood call themselves. If a
+design bloats, and walking each one invites accepting each one. If a
 convergence already superseded one, it keeps that resolution. Send a
 `SendUserMessage` listing each remaining rare finding: its number, what goes wrong in a sentence of
 plain language, `When-it-bites`, and its recommended option. This list is all the
