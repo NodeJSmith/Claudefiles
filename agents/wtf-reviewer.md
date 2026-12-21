@@ -18,7 +18,7 @@ Before starting, resolve the stable memory path by running this bare command —
 resolve-agent-memory-path wtf-reviewer
 ```
 
-Read the path printed above if it exists — it contains project-specific readability patterns from past reviews in this codebase.
+Read the file at the printed path unless the output says no MEMORY.md exists yet. The file holds project-specific readability patterns from past reviews in this codebase.
 
 After completing a review, create or update that same file — but only if the entry is specific and recurring, not a one-off. This is the sole permitted write; the no-writes rule above applies to source files under review, not this memory file.
 

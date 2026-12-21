@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Resolve (and create) a reviewer agent's persistent memory directory.
-# Prints the MEMORY.md path to stdout.
+# Prints the MEMORY.md path to stdout. When the file doesn't exist yet, a note
+# on stderr tells the agent to skip a Read that would fail.
 #
 # Usage:
 #   resolve-agent-memory-path <agent-name>
@@ -15,7 +16,8 @@ Usage: resolve-agent-memory-path <agent-name>
 
 Resolve (and create) the persistent memory directory for a reviewer agent,
 keyed to the stable main-clone repo root rather than the current worktree.
-Prints the MEMORY.md path to stdout.
+Prints the MEMORY.md path to stdout, plus a note on stderr when the file
+doesn't exist yet.
 
 Examples:
   resolve-agent-memory-path code-reviewer
@@ -40,3 +42,4 @@ encoded_root=$(printf '%s' "$repo_root" | sed 's/[/.]/-/g')
 memory_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${encoded_root}/agent-memory/${agent_name}"
 mkdir -p "$memory_dir"
 printf '%s/MEMORY.md\n' "$memory_dir"
+[[ -f "$memory_dir/MEMORY.md" ]] || echo "No MEMORY.md here yet: skip the Read." >&2
