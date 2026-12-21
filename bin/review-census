@@ -32,7 +32,13 @@ KINDS = ("interactive", "headless", "unknown")
 REVIEWERS = {"code-reviewer", "integration-reviewer", "wtf-reviewer"}
 REVIEW_SKILL_RE = re.compile(r"^mine[.-]review$")
 REVIEW_SLASH_RE = re.compile(r"<command-name>/?mine[.-]review</command-name>")
-COMMIT_RE = re.compile(r"\bgit\b(?:\s+-C\s+\S+)?\s+commit(?![\w-])")
+# `git commit` only where a shell command can start, so `rg 'git commit'` or an echoed
+# example doesn't count. `-C` takes a bare or quoted path. Not a shell parser: a heredoc
+# line starting with `git commit` still matches, which is fine for a weekly trend.
+COMMIT_RE = re.compile(
+    r"""(?:^|[;&|(\n]|\$\(|\b(?:then|do|else)\s)\s*(?:\w+=\S*\s+)*git(?:\s+-C\s+(?:"[^"]*"|'[^']*'|\S+))?\s+commit(?![\w-])""",
+    re.MULTILINE,
+)
 # Substrings a line must contain to be worth parsing; skipping the rest keeps a scan of
 # tens of thousands of transcripts to a couple of minutes.
 LINE_MARKERS = ('"tool_use"', "command-name")

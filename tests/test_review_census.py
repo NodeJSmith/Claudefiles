@@ -82,3 +82,29 @@ def test_session_without_a_commit_is_not_counted(tmp_path: Path) -> None:
     review = tool_use("Agent", subagent_type="code-reviewer")
     s = scan_session(write(tmp_path / "s5.jsonl", [review], "cli"), [])
     assert tally([s]) == {}
+
+
+def commit_day_of(command: str) -> str | None:
+    return _ns["classify_event"](tool_use("Bash", command=command))[1]
+
+
+def test_commit_detected_only_where_a_command_starts() -> None:
+    for command in (
+        "git commit -m x",
+        'git -C "/tmp/my repo" commit -m x',
+        "git -C '/tmp/my repo' commit -m x",
+        "cd repo && git commit -F msg.md && git push",
+        "ruff check . ; git commit -m x",
+        "out=$(git commit -m x)",
+        "if true; then git commit -m x; fi",
+        "GIT_EDITOR=true git commit --amend",
+        "git add . && \\\n  git commit -m x",
+    ):
+        assert commit_day_of(command) == "2026-10-14", command
+    for command in (
+        "rg 'git commit' rules/common/git-workflow.md",
+        "echo 'git commit -m example'",
+        "git commit-tree abc",
+        "git log --grep commit",
+    ):
+        assert commit_day_of(command) is None, command
