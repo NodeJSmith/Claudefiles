@@ -183,6 +183,7 @@ CLI tools in `bin/`, symlinked into `~/.local/bin/` by the installer.
 | Script | Description |
 |--------|-------------|
 | `skill-census` | Count skill invocations (Skill-tool calls and typed `/slash` commands) across main-session transcripts, including never-invoked skills. `--days`, `--skills-dir` (repeatable), `--zero-only` for dead-skill hunting; JSON on stdout (`total` counts each skill once per turn; `tool`/`slash` are per-method) |
+| `review-census` | Per ISO week, how many committing sessions also ran a review in the same session (reviewer trio or `mine-review`), split into interactive (`cli`), headless, and unknown-entrypoint sessions. Re-checks the effect of changes to Code Review Before Commit in `git-workflow.md`. `--days` (default 120), `--json` |
 | `claude-tmux` | Tmux session helper — rename, list, create, capture, kill sessions |
 | `claude-tmux-pane` | Print this Claude session's tmux pane ID, including for a session moved to the background (no `$TMUX`) |
 | `context-pct` | Output the current session's context window usage percentage from the sidecar; uses `$CLAUDE_CODE_SESSION_ID` automatically, accepts explicit session_id argument as override |

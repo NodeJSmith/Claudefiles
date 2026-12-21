@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Measure how often committing sessions also run a code review, per ISO week.
+
+A session "commits" if it ran `git commit` in a Bash call. It "reviewed" if it (or one of
+its subagents) dispatched code-reviewer, integration-reviewer, or wtf-reviewer, or invoked
+mine-review (Skill tool or typed `/mine-review`), at any point in the session: before or
+after its commits, so this is "ran a review in the same session", not strictly pre-commit.
+Each committing session lands in the ISO week of its first commit, split by entrypoint:
+`interactive` is the `cli` entrypoint, `headless` is any other (SDK runs, bots, autofix),
+and `unknown` is a transcript with no entrypoint recorded.
+
+The rate to watch is reviewed / committed per week. Use it to check the effect of a change
+to Code Review Before Commit in rules/common/git-workflow.md: compare the weeks before and
+after it.
+
+Usage: review-census [--days N] [--json]
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+DEFAULT_DAYS = 120
+KINDS = ("interactive", "headless", "unknown")
+# The trio named in Code Review Before Commit (rules/common/git-workflow.md); keep in step.
+REVIEWERS = {"code-reviewer", "integration-reviewer", "wtf-reviewer"}
+REVIEW_SKILL_RE = re.compile(r"^mine[.-]review$")
+REVIEW_SLASH_RE = re.compile(r"<command-name>/?mine[.-]review</command-name>")
+COMMIT_RE = re.compile(r"\bgit\b(?:\s+-C\s+\S+)?\s+commit(?![\w-])")
+# Substrings a line must contain to be worth parsing; skipping the rest keeps a scan of
+# tens of thousands of transcripts to a couple of minutes.
+LINE_MARKERS = ('"tool_use"', "command-name")
+
+
+def config_dir() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def session_files(projects_dir: Path, days: int):
+    """Yield (transcript, subagent_files) for sessions whose files changed in the window.
+
+    The window is by file mtime, while sessions are bucketed by first-commit date, so the
+    oldest week in the output can be partial.
+    """
+    cutoff = time.time() - days * 86400
+    for transcript in projects_dir.glob("*/*.jsonl"):
+        subdir = transcript.with_suffix("") / "subagents"
+        subagent_files = sorted(subdir.glob("*.jsonl")) if subdir.is_dir() else []
+        mtimes = [p.stat().st_mtime for p in [transcript, *subagent_files]]
+        if max(mtimes) >= cutoff:
+            yield transcript, subagent_files
+
+
+def classify_event(event: dict) -> tuple[bool, str | None]:
+    """Return (ran a review, commit day or None) for one transcript event."""
+    reviewed, commit_day = False, None
+    content = (event.get("message") or {}).get("content")
+    # A typed slash command is recorded as a user message whose content is a plain string.
+    if isinstance(content, str):
+        return bool(REVIEW_SLASH_RE.search(content)), None
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict) or block.get("type") != "tool_use":
+            continue
+        name, args = block.get("name"), block.get("input") or {}
+        if name in ("Agent", "Task"):
+            reviewed = reviewed or args.get("subagent_type") in REVIEWERS
+        elif name == "Skill":
+            skill = str(args.get("skill", ""))
+            reviewed = reviewed or bool(REVIEW_SKILL_RE.match(skill))
+        elif name == "Bash" and COMMIT_RE.search(str(args.get("command", ""))):
+            commit_day = str(event.get("timestamp", ""))[:10] or None
+    return reviewed, commit_day
+
+
+def parse(line: str) -> dict | None:
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return None
+    return event if isinstance(event, dict) else None
+
+
+def scan_session(transcript: Path, subagent_files: list[Path]) -> dict:
+    """Return {kind, first_commit (YYYY-MM-DD or None), reviewed} for one session."""
+    entrypoint, first_commit, reviewed = None, None, False
+    for path in [transcript, *subagent_files]:
+        with path.open(errors="replace") as fh:
+            for line in fh:
+                wants_entrypoint = entrypoint is None and path == transcript
+                if not any(m in line for m in LINE_MARKERS) and not (
+                    wants_entrypoint and '"entrypoint"' in line
+                ):
+                    continue
+                event = parse(line)
+                if event is None:
+                    continue
+                if wants_entrypoint:
+                    entrypoint = event.get("entrypoint")
+                ran_review, commit_day = classify_event(event)
+                reviewed = reviewed or ran_review
+                if commit_day and (first_commit is None or commit_day < first_commit):
+                    first_commit = commit_day
+    if entrypoint is None:
+        kind = "unknown"
+    else:
+        kind = "interactive" if entrypoint == "cli" else "headless"
+    return {"kind": kind, "first_commit": first_commit, "reviewed": reviewed}
+
+
+def iso_week(day: str) -> str:
+    year, week, _ = date.fromisoformat(day).isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def empty_week() -> dict:
+    return {kind: {"committed": 0, "reviewed": 0} for kind in KINDS}
+
+
+def tally(sessions) -> dict:
+    """Group scanned sessions into {week: {kind: {"committed": n, "reviewed": n}}}."""
+    weeks: dict[str, dict] = defaultdict(empty_week)
+    for s in sessions:
+        if not s["first_commit"]:
+            continue
+        cell = weeks[iso_week(s["first_commit"])][s["kind"]]
+        cell["committed"] += 1
+        cell["reviewed"] += int(s["reviewed"])
+    return dict(sorted(weeks.items()))
+
+
+def format_cell(cell: dict) -> str:
+    counts = f"{cell['reviewed']}/{cell['committed']}"
+    if not cell["committed"]:
+        return f"{counts:>9} {'-':>4}"
+    return f"{counts:>9} {100 * cell['reviewed'] / cell['committed']:>3.0f}%"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog="Cells are reviewed/committed sessions. The oldest week can be partial.",
+    )
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=DEFAULT_DAYS,
+        help=f"look back N days by transcript mtime (default {DEFAULT_DAYS})",
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="print the weekly table as JSON"
+    )
+    args = parser.parse_args()
+
+    projects = config_dir() / "projects"
+    if not projects.is_dir():
+        print(f"review-census: no transcripts at {projects}", file=sys.stderr)
+        return 1
+    found = session_files(projects, args.days)
+    weeks = tally(scan_session(t, subs) for t, subs in found)
+
+    if args.json:
+        print(json.dumps(weeks, indent=2))
+        return 0
+    print("week    " + "".join(f"{kind:>16}" for kind in KINDS))
+    for week, kinds in weeks.items():
+        print(week + "".join(f"{format_cell(kinds[k]):>16}" for k in KINDS))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
