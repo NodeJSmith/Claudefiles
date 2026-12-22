@@ -204,6 +204,8 @@ def check_skill(path: Path, root: Path) -> list[str]:
         errors.append(
             f"{rel}: description should include a 'Use when...' trigger phrase"
         )
+    # elif, not if: a `description: >` block scalar is captured as just '>', and
+    # the trigger-phrase error above is the one that applies to it.
     elif ANGLE_BRACKET_RE.search(description_match.group(1)):
         errors.append(
             f"{rel}: description must not contain '<' or '>' — the slash-command"
