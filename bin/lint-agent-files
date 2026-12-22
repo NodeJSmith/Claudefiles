@@ -18,6 +18,8 @@ Checks:
       (description must be a single-line scalar — this repo's convention
       throughout; a YAML block scalar spanning multiple lines is not parsed
       and will read as an empty description)
+    - description contains no '<' or '>' — the slash-command picker shows
+      them HTML-escaped, so '<number>' reads as '&lt;number&gt;'
     - no reference to its own directory through ${CLAUDE_CONFIG_DIR:-...};
       ${CLAUDE_SKILL_DIR} is substituted with the real path, while the
       fallback form leaves the model to guess it
@@ -62,6 +64,7 @@ NAME_RE = re.compile(r"^name:\s*(.+?)\s*$", re.MULTILINE)
 DESCRIPTION_RE = re.compile(r"^description:\s*(.*?)\s*$", re.MULTILINE)
 KEBAB_CASE_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 USE_WHEN_RE = re.compile(r"use when", re.IGNORECASE)
+ANGLE_BRACKET_RE = re.compile(r"[<>]")
 # Matches /home/<realname>/ where <realname> is not the generic "user"
 # placeholder — tilde paths (~/.claude/) never match this pattern at all.
 # Requires a trailing slash and a lowercase username, so a bare `/home/jessica`
@@ -203,6 +206,14 @@ def check_skill(path: Path, root: Path) -> list[str]:
     elif not USE_WHEN_RE.search(description_match.group(1)):
         errors.append(
             f"{rel}: description should include a 'Use when...' trigger phrase"
+        )
+    # elif, not if: a `description: >` block scalar is captured as just '>', and
+    # the trigger-phrase error above is the one that applies to it.
+    elif ANGLE_BRACKET_RE.search(description_match.group(1)):
+        errors.append(
+            f"{rel}: description must not contain '<' or '>' — the slash-command"
+            " picker shows them HTML-escaped; use a concrete example or plain"
+            " words instead of a <placeholder>"
         )
 
     own_dir_ref = f"/skills/{path.parent.name}/"

@@ -1,6 +1,6 @@
 ---
 name: mine-review-pr
-description: "Use when the user says: \"review this PR\", \"review PR <number>\", \"review someone else's PR\", \"review the PR for <branch>\", \"review their branch\". Reviews another developer's open PR read-only. Gathers the PR's context, dispatches the standard reviewers for each kind of changed file, proves or drops each finding with executed checks (tests, queries, consumers, CI, the target branch), shows full drafts, and optionally posts them as PR comment threads. Never edits code."
+description: "Use when the user says: \"review this PR\", \"review PR 123\", \"review someone else's PR\", \"review the PR for branch feature-x\", \"review their branch\". Reviews another developer's open PR read-only. Gathers the PR's context, dispatches the standard reviewers for each kind of changed file, proves or drops each finding with executed checks (tests, queries, consumers, CI, the target branch), shows full drafts, and optionally posts them as PR comment threads. Never edits code."
 user-invocable: true
 ---
 
