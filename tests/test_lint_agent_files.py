@@ -127,6 +127,35 @@ def test_skill_description_without_trigger_phrase(tmp_path: Path) -> None:
     assert any("Use when..." in e for e in errors)
 
 
+@pytest.mark.parametrize("fragment", ["review PR <number>", "a < b", "a -> b"])
+def test_skill_description_with_angle_bracket_flagged(
+    tmp_path: Path, fragment: str
+) -> None:
+    path = _write_skill(
+        tmp_path, "has-bracket", "has-bracket", f'"Use when testing: {fragment}."'
+    )
+
+    module = _load_script()
+    errors = module["check_skill"](path, tmp_path)
+
+    assert len(errors) == 1
+    assert "skills/has-bracket/SKILL.md" in errors[0]
+    assert "must not contain '<' or '>'" in errors[0]
+
+
+def test_skill_angle_brackets_outside_description_not_flagged(tmp_path: Path) -> None:
+    path = _write_skill(tmp_path, "body-only", "body-only", '"Use when testing."')
+    path.write_text(
+        '---\nname: body-only\ndescription: "Use when testing."\n'
+        'argument-hint: "<number>"\n---\nRun `/body-only <number>`.\n'
+    )
+
+    module = _load_script()
+    errors = module["check_skill"](path, tmp_path)
+
+    assert errors == []
+
+
 def test_agent_missing_name_field(tmp_path: Path) -> None:
     path = _write_agent(tmp_path, "no-name.md", "", "")
     path.write_text('---\ndescription: "an agent"\n---\nbody\n')
