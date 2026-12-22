@@ -22,11 +22,6 @@ Saving a report, brief, or session record into the repo doesn't need a question:
 
 Anything outward-facing (filing an issue, posting a comment, writing to another repo) is not covered by this and still waits for the user to ask.
 
-## Progress Tracking
-
-Use TaskCreate to track multi-step tasks. The todo list reveals out-of-order
-steps, missing items, wrong granularity, and misinterpreted requirements.
-
 ## AskUserQuestion Blocks in Skills
 
 When a skill asks the user a question, whether as an `AskUserQuestion:` YAML
@@ -94,7 +89,3 @@ This is about what you write to the user. It doesn't change machine-readable out
 
 The `context-prefix.sh` hook puts `[Context: N%]` at the start of every
 `AskUserQuestion`, using the measured usage. Don't write the prefix yourself.
-
-## Permissions
-
-Never use `dangerously-skip-permissions`. Configure `allowedTools` in settings instead.

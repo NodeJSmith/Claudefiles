@@ -62,11 +62,11 @@ When in doubt about which milestone or labels to use, ask the user.
 
 ## Worktree Baseline Testing
 
-To compare against the default branch, follow the read-only steps in `pre-existing-verification.md`. Those steps only compare content. To run tests there with no clean main clone available, create a temporary worktree (`git worktree add`) or say the tests weren't run.
+To compare against the default branch, follow the read-only steps in `pre-existing-verification.md`. Those steps only compare content. To run tests there when the main clone (first entry in `git worktree list`) isn't clean and on the up-to-date default branch, create a temporary worktree (`git worktree add`) or say the tests weren't run.
 
 ## Changelog Timing
 
-Do not add changelog entries during feature work or at commit time. Changelog entries belong at PR creation, when the full branch diff is known and the entry can describe the shipped change coherently. `mine-create-pr` handles this automatically.
+Do not add changelog entries during feature work. They belong at PR creation, or just before the push in a repo that takes direct pushes, when the full diff is known and the entry can describe the shipped change coherently. `mine-create-pr` handles the PR case automatically.
 
 Adding entries mid-feature produces noisy, granular, often-wrong entries that accumulate across multiple commits and don't reflect what actually shipped.
 

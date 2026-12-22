@@ -1,47 +1,20 @@
-# "Pre-existing" Means Verified Against the Default Branch, Nothing Else
+# "Pre-existing" Means Verified Against the Default Branch
 
-"Pre-existing," "baseline," "already broken," and "predates this change" get used as if they all point at the same reference: the repo's default branch (`main`, `master`, or whatever it's actually called — resolve it, never assume the name). They don't. Each of these is also routinely used to mean something narrower — the state before your own uncommitted edit, a run's captured starting commit, an earlier commit on the same branch — and none of those prove the thing is actually on the default branch. Asserting the narrow claim while implying the broad one lets a regression you (or an earlier task in the same session) introduced get waved off as unrelated debt.
+Before saying a failure or issue is "pre-existing", "baseline", "already broken" or "predates this change", check it against the repo's actual default branch. The state before your last edit, a run's starting commit, or an earlier commit on this branch doesn't count: the failure can come from an earlier commit on the same branch, including yours, and calling it pre-existing waves off a regression you introduced. Check again each time you're about to make the claim. A "baseline" that only means a captured measurement isn't this claim.
 
-## The Failure Mode
+An unchanged test or source file can still fail because of a change elsewhere on the branch. To show that a test already failed, run it on the default branch (see Worktree Baseline Testing in `git-workflow.md`).
 
-The typical shape: a test fails, you stash your uncommitted fix to get a clean before/after, the failure reproduces, and you report "pre-existing on baseline too." That baseline is the state before one edit, possibly several commits into a feature branch — the failure can still come from an earlier commit on the same branch, including your own. The same slip recurs within a session even after it has been caught once, which is why this rule is a check to run rather than a reminder to be careful.
-
-## The Rule
-
-When "pre-existing," "baseline," "already broken," or "doesn't need fixing here" is being used to claim a failure or issue predates the current change — in a report, a commit message, or a reply to the user — verify it against the actual default branch first, not against whatever reference point is closest at hand (a stash, a run's captured starting commit, an earlier commit on this same branch, "the file before I touched it"). This does not cover routine uses of "baseline" as a captured measurement snapshot unrelated to blame — a test/lint baseline, a screenshot baseline, a performance trace captured before an operation. Those aren't claims about the default branch and don't need this check.
-
-**Never mutate the current working tree or index to run this check.** No `git stash`, `git reset`, `git checkout <default-branch>`, or switching the worktree's branch — ever, for this purpose alone. This has cost real work before: a stash or reset done to "just peek at main" can lose uncommitted changes if something goes wrong on the way back. Every command below is read-only and never touches the working tree or index.
-
-**If you're in a worktree** (the common case — see `worktrees.md`), prefer reading straight from the main repo clone instead of anything in the current worktree:
+**Never change the working tree or index to check.** No `git stash`, `git reset`, `git checkout <default-branch>` or branch switch: a stash made to peek at main can lose uncommitted work. These only read:
 
 ```bash
-git -C <worktree> worktree list          # first entry is the main clone's path
+git fetch origin "$(git-default-branch)"               # not git-branch-base, which can return a parent feature branch
+git diff "origin/$(git-default-branch)" -- <path>    # empty = same as the default branch, if <path> is tracked
+git show "origin/$(git-default-branch)":<path>       # the file there; <path> is from the repo root
 ```
 
-If that main clone is checked out to the default branch **and has a clean working tree** (check first — a dirty working tree means `Read`/`Grep` would show uncommitted edits, not the default-branch commit), `Read`/`Grep` the file there directly, or run:
+Where these mislead:
 
-```bash
-git -C <main_repo_path> status --porcelain=v1 --untracked-files=all   # must be empty
-git -C <main_repo_path> show HEAD:<path-relative-to-repo-root>
-```
+- If the fetch fails, the ref may be stale. Say you checked against the last-fetched default branch. With no `origin`, `git-default-branch` fails too: find the local default branch with `git branch` and compare against that.
+- `git diff` prints nothing for an untracked file. It's new, not unchanged.
 
-**Otherwise** — no separate main clone, it's not on the default branch, or its working tree is dirty — use read-only plumbing against the resolved default-branch ref, from the current worktree, without switching anything. Use `git-default-branch`, not `git-branch-base`: `git-branch-base` resolves the *closest* branch (fewest commits ahead of HEAD) for diff-scoping purposes — on a stacked branch that's a parent feature branch, not main, which silently defeats this exact check.
-
-```bash
-git-default-branch                                                              # resolves the actual default branch name ("main", "master", whatever it is)
-git fetch origin "$(git-default-branch)"                                        # refresh the remote-tracking ref before relying on it — read-only; if this fails, don't stop, but see the caveat below
-git diff "origin/$(git-default-branch)" -- <path> 2>/dev/null || \
-  git diff "$(git-default-branch)" -- <path>                                    # empty output = genuinely unchanged since the default branch, IF <path> is tracked (see caveat below)
-git show "origin/$(git-default-branch)":<path> 2>/dev/null || \
-  git show "$(git-default-branch)":<path>                                       # read the file as it exists on the default branch
-```
-
-If the `git fetch` fails (offline, no `origin`, no credentials), do not silently proceed as if verification succeeded — the diff/show commands will still run against whatever `origin/<branch>` last pointed to, which may be arbitrarily stale. Say so: "verified against the last-fetched default branch (fetch failed — ref may be stale)" is the honest, narrower claim, not "verified against the default branch."
-
-If `<path>` is untracked (`git status --porcelain -- <path>` shows `??`), the `git diff` check above cannot tell you anything — `git diff` is silent for untracked paths regardless of whether they've "changed," so there is nothing on the default branch to compare against by definition. Treat it as unverified/new rather than "unchanged."
-
-If you have not run one of these, you do not get to say "pre-existing." Say what you actually verified instead — "not touched by my uncommitted edit," "unchanged since the start of this run," "present at an earlier commit on this branch" — each is a real, narrower claim, and none of them means the default branch.
-
-## When This Applies
-
-Any time a claim about "not my problem" or "not new" would change what gets fixed and what gets left alone: debugging a test failure, reviewing a diff, closing out an investigation, writing a "Pre-existing Issues" section in a review report, deciding whether a regression blocks a build. Mid-session recurrence is expected — re-run the check every time the claim is about to be made, not just the first time.
+If you haven't checked, say what you did verify, such as "not touched by my uncommitted edit".
