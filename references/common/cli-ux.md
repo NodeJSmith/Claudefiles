@@ -2,7 +2,7 @@
 
 Principles for building CLIs that humans actually want to use. Distilled from [clig.dev](https://clig.dev).
 
-This file covers the cross-cutting concerns: philosophy, output streams, exit codes, signals (behavioral), defaults, configuration, environment variables, secrets, subcommand design, and future-proofing. Detail on specific dimensions lives in sibling references: `cli-output.md` (formatting, color, verbosity, progress, human vs machine output), `cli-affordances.md` (discoverability, flag design, help quality), `cli-clarify.md` (error messages, help text, prompts, status output), `cli-distill.md` (reducing flags and complexity), and `cli-harden.md` (edge-case resilience, signal and trap patterns, partial failures, concurrency).
+This file covers the cross-cutting concerns: philosophy, output streams, exit codes, signals (behavioral), defaults, configuration, environment variables, secrets, subcommand design, and future-proofing. Output detail (formatting, color, verbosity, progress, human vs machine output) lives in `cli-output.md`.
 
 ---
 
@@ -20,13 +20,18 @@ This file covers the cross-cutting concerns: philosophy, output streams, exit co
 
 ## Exit Codes
 
-At minimum, distinguish usage errors from runtime errors — don't use `1` for everything. Map important failure modes to distinct codes so scripts can branch on `$?` without parsing output. For the full table and implementation detail, see `cli-harden.md`.
+At minimum, distinguish usage errors from runtime errors — don't use `1` for everything. Map important failure modes to distinct codes so scripts can branch on `$?` without parsing output. Never exit 0 on failure.
+
+- `0`: success
+- `1`: general error
+- `2`: usage or argument error
+- `128+N`: stopped by signal N (Ctrl-C is 130)
+
+Document any others in `--help`.
 
 ---
 
 ## Signals and Control Characters
-
-This section covers the user-facing behavior; trap patterns and exit codes live in `cli-harden.md`.
 
 **Ctrl-C exits immediately.** Don't hang on cleanup. If cleanup is running, add a timeout so the process can't get stuck.
 
