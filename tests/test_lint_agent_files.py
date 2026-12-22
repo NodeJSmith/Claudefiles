@@ -183,6 +183,20 @@ def test_cli_reports_multiple_errors_and_exits_nonzero(tmp_path: Path) -> None:
     assert "Use when..." in result.stderr
 
 
+def test_markdown_path_that_is_not_a_file_is_skipped(tmp_path: Path) -> None:
+    (tmp_path / ".claude" / "loop.md").mkdir(parents=True)
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_malformed_opening_delimiter_not_treated_as_frontmatter(tmp_path: Path) -> None:
     path = tmp_path / "CLAUDE.md"
     path.write_text(
