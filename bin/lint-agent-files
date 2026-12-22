@@ -95,8 +95,11 @@ def is_excluded_path(path: Path, root: Path) -> bool:
 
 
 def iter_markdown_files(root: Path) -> list[Path]:
+    # The Claude Code sandbox puts unreadable device nodes at paths it protects, such as .claude/loop.md.
     return sorted(
-        path for path in root.rglob("*.md") if not is_excluded_path(path, root)
+        path
+        for path in root.rglob("*.md")
+        if path.is_file() and not is_excluded_path(path, root)
     )
 
 
