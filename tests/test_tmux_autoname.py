@@ -5,7 +5,6 @@ rename-session, has-session, and session-option calls hit real tmux.
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -14,9 +13,7 @@ import pytest
 REPO_ROOT = Path(__file__).parent.parent
 HOOK = REPO_ROOT / "scripts" / "hooks" / "tmux-autoname.sh"
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("tmux") is None, reason="tmux not installed"
-)
+pytestmark = pytest.mark.tmux
 
 
 def clean_env() -> dict[str, str]:
