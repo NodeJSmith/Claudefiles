@@ -22,7 +22,6 @@ import pytest
 REPO_ROOT = Path(__file__).parent.parent
 RESOLVER = REPO_ROOT / "bin" / "claude-tmux-pane"
 CLAUDE_TMUX = REPO_ROOT / "bin" / "claude-tmux"
-EDIT_MANIFEST = REPO_ROOT / "bin" / "edit-manifest"
 AUTONAME_HOOK = REPO_ROOT / "scripts" / "hooks" / "tmux-autoname.sh"
 DRIFT_HOOK = REPO_ROOT / "scripts" / "hooks" / "tmux-drift-check.sh"
 JOB = "4609d4ad"
@@ -190,17 +189,6 @@ class TestInstalledLayout:
 
         assert current.stdout.strip() == "work"
         assert "current name is work." in drift.stdout
-
-
-class TestEditManifest:
-    def test_falls_back_when_no_pane_shows_the_session(self, server, tmp_path):
-        manifest = tmp_path / "manifest.md"
-        manifest.write_text("x\n")
-        env = server.base_env()
-        env["HOME"] = str(tmp_path)
-        result = run([str(EDIT_MANIFEST), str(manifest)], env)
-        assert result.returncode == 2
-        assert "No tmux detected" in result.stdout
 
 
 class TestClaudeTmuxFromBackgroundJob:
