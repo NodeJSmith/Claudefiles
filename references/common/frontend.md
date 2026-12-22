@@ -139,7 +139,7 @@ Use `loading="lazy"` for below-the-fold images. Provide `width` and `height` att
 
 ## Testing
 
-Follow `references/common/testing.md` for test discovery and execution rules. When starting a new project, prefer Vitest for unit tests with `@testing-library/preact` (not `@testing-library/react`) and Playwright for E2E. Test user behavior, not implementation details.
+Follow Tests in `rules/common/commit-conventions.md` for finding and running tests. When starting a new project, prefer Vitest for unit tests with `@testing-library/preact` (not `@testing-library/react`) and Playwright for E2E. Test user behavior, not implementation details.
 
 Prefer `getByRole`, `getByLabelText`, `getByText` over `getByTestId`. Test IDs are a last resort.
 

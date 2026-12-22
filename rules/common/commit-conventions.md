@@ -12,7 +12,13 @@ Prefer `git -C <path>` over `cd <path> && git`.
 
 Run tests + linter/type checker after code review passes. Fix failures before committing.
 
-Find the test command and handle failures per `references/common/testing.md`. For the linter and type checker, use what CI runs, then task-runner scripts, then conventions (Python: `ruff check` + `pyright`; TypeScript: `tsc --noEmit` + `eslint`), and ask if unclear.
+Find the test command and handle failures as described under Tests below. For the linter and type checker, use what CI runs, then task-runner scripts, then conventions (Python: `ruff check` + `pyright`; TypeScript: `tsc --noEmit` + `eslint`), and ask if unclear.
+
+## Tests
+
+- **Ship tests with the code.** In a repo with test infrastructure, a change to functional code includes its unit tests in the same commit, or in the failing-test commit just before it (`sequence-verifiable-units.md`). Exempt: generated code, type definitions, config, constants, `__init__.py`, docs, and migrations with no business logic.
+- **Run them the way the project does.** Use the command in CLAUDE.md, then CI's, then task-runner scripts, then the README. Fall back to the framework's default (`pytest` or equivalent).
+- **Fix failures, including pre-existing ones,** instead of skipping them. After three attempts, or right away if the cause is outside the repo (infrastructure, a service that's down), take it to the user.
 
 ## Commit Message Format
 
