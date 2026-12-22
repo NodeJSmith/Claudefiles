@@ -1,5 +1,9 @@
-# Keeps CodeRabbit off this repo: without this, a repo falls back to its account
-# default, which can review every PR and spend limited runs.
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Without this file the repo falls back to the account default, which reviews every PR and spends
+# the rate limit every repo shares. Reviews are requested per PR with `@coderabbitai review` when the
+# change is worth one (CLAUDE.md, "CodeRabbit Reviews").
 reviews:
   auto_review:
     enabled: false
+    # a requested review covers the push it was asked on; later pushes wait for another request
+    auto_incremental_review: false

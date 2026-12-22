@@ -37,3 +37,15 @@ run = "claude plugin test claude-plugins/teams-copy"
 [tasks."test:root"]
 description = "pytest for tests/ (install.py and repo-level hooks)"
 run = "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX uv run --group dev pytest"
+
+[tasks."worktree:setup"]
+description = "Set up a new worktree (root and package venvs); the autofix pipeline runs it in each worktree it creates"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+uv sync --group dev
+for pkg in packages/*/pyproject.toml; do
+  uv sync --group dev --project "$(dirname "$pkg")"
+done
+"""
