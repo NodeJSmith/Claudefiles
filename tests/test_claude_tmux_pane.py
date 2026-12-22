@@ -27,9 +27,7 @@ AUTONAME_HOOK = REPO_ROOT / "scripts" / "hooks" / "tmux-autoname.sh"
 DRIFT_HOOK = REPO_ROOT / "scripts" / "hooks" / "tmux-drift-check.sh"
 JOB = "4609d4ad"
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("tmux") is None, reason="tmux not installed"
-)
+pytestmark = pytest.mark.tmux
 
 
 class DefaultServer:

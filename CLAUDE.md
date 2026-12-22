@@ -80,3 +80,14 @@ The naive approach — compare `git rev-parse --show-toplevel`'s output against 
 - **When bundling a third-party plugin:** add its marketplace to `extraKnownMarketplaces` and enable it in `enabledPlugins` in `settings.json`, then document it in the Plugins table in `REFERENCE.md` and the relevant path in `ONBOARDING.md`
 - **Mods this repo ships** live under `claude-plugins/<name>/` and are listed in `.claude-plugin/marketplace.json`, so the repo is a local-folder marketplace read in place. `install.py` adds that marketplace and installs them (see `ensure_teams_copy_plugin`); they are not wired through `settings.json`. Document each in the Plugins table in `REFERENCE.md`
 - CLI tools referenced in skills/commands/agents must exist in `bin/`, be a standard system tool, or be a well-known dev tool. No private tools outside this repo.
+
+## CodeRabbit Reviews
+
+CodeRabbit doesn't review PRs here on its own (`.coderabbit.yaml`): its rate limit is shared with every other repo. After opening a PR, comment `@coderabbitai review` on it when the change is worth a second reviewer:
+
+- a hook that can block a tool call or a session (`scripts/hooks/`)
+- `install.py` or the settings merge, which change every machine's setup
+- redaction, secrets or permission handling
+- a diff over about 200 lines of non-test code
+
+Skip it for skill, rule and agent wording, docs, test-only changes, and a small fix with a test that pins it. A request reviews the current push only, so ask again after pushing fixes if they need a second look.

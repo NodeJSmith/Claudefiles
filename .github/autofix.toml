@@ -1,0 +1,38 @@
+# The autofix pipeline's recipe for this repo, read from the default branch at the start of each
+# run (Dotfiles packages/autofix/src/autofix/recipe.py). An edit takes effect once it merges, and
+# the review job parks any autofix PR that changes this file.
+#
+# fix works the size:small issues into PRs, and review takes those PRs through CI and any CodeRabbit
+# feedback to merge. There are no new-code gates here, and scan isn't on, so there is no [scan].
+schema_version = 2
+
+[review]
+# Workflow `name:` values whose failures get CI triage (rerun or park) instead of a review session.
+test_workflows = ["Tests"]
+checks = """
+**Before committing.** Run `mise run test:root` for a change under `tests/`, `bin/`, `scripts/hooks/` or `install.py`, `mise run test:merge-settings` for that package, and `prek run --all-files --stage pre-commit`.
+
+**This repo is live configuration.** Never run `install.py` or `claude-merge-settings`: they would point the installed setup at this worktree.
+"""
+
+[fix]
+checks = """
+**This repo is live configuration.** The installed skills, rules, hooks and scripts are symlinks into the main clone, so a merged change reaches every Claude session on a machine the next time that clone is pulled, this pipeline's own sessions included. A hook that fails can block every one of them. So:
+
+- Never run `install.py` or `claude-merge-settings` from this worktree: they would point the installed setup at it.
+- A change to a hook (`scripts/hooks/`) needs a test that runs the hook with a realistic payload, for both the case it acts on and one it must let through.
+- Changing `settings.json` is a `NEEDS_HUMAN` bail.
+
+**Instruction files.** Skills, rules and agent prompts are judged by how sessions behave, which this run can't check. Take an issue about them only when it names the edit to make. One that asks for better behavior, a new rule or a new skill is a `NEEDS_HUMAN` bail. CLAUDE.md's "Making Changes" says which docs (`REFERENCE.md`, `ONBOARDING.md`) go with which changes. Don't add tests that assert an instruction file's wording.
+
+**Tests and lint.** `mise run test:root` (about a minute; `uv run --group dev pytest <file>` for one file), `mise run test:merge-settings` for that package, and `prek run --all-files --stage pre-commit` for lint, formatting and the agent-file checks. There's no type checker, no new-code gates and no changelog.
+"""
+ship_checks = """
+**Why CI covers the rest.** `.github/workflows/test.yml` runs every suite and all pre-commit hooks on each PR, so run only the tests that cover the change: `uv run --group dev pytest <files>`.
+
+**Lint.** `prek run --all-files --stage pre-commit`.
+
+**Repairs the repair pass may make**, besides a formatter or a lint rule's `--fix`: none.
+
+**After opening the PR.** CodeRabbit doesn't review PRs here unless asked. If CLAUDE.md's "CodeRabbit Reviews" section says this change is worth a review, comment `@coderabbitai review` on the PR (`gh pr comment <number> --body "@coderabbitai review"`). Otherwise leave it.
+"""
