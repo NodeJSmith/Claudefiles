@@ -4,10 +4,8 @@
 
 | When working with... | Read |
 |----------------------|------|
-| `.ts`, `.tsx`, `.js`, `.jsx` files | `typescript.md` |
 | Frontend components, CSS, UI | `frontend.md` |
 | Backend services, async code, retries | `reliability.md`, `dependency-injection.md` |
-| Tests, TDD, pytest | `testing.md` |
 | Prose: PR descriptions, docs, skills, rules | `writing-quality.md` |
 | Subagent orchestration, parallel executors | `agents.md` |
 | Processing code review findings | `receiving-code-review.md` |

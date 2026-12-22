@@ -116,10 +116,8 @@ Domain-specific guidance in `references/common/` loaded on demand by skills and 
 | Reference | Loaded by |
 |-----------|-----------|
 | `frontend.md` | `engineering-frontend-developer` agent, meta-rule on `.tsx`/`.jsx` files |
-| `typescript.md` | Frontend agent, meta-rule on `.ts`/`.tsx` files |
 | `reliability.md` | `engineering-backend-developer`, `engineering-sre`, `llm-checker` agents |
 | `writing-quality.md` | `mine-humanize`, `engineering-technical-writer` agent |
-| `testing.md` | `mine-commit-push`, `mine-address-pr-issues` |
 | `agents.md` | Meta-rule when spawning subagents |
 | `receiving-code-review.md` | `mine-address-pr-issues`, `mine-sketch` (known-issues protocol) |
 | `dependency-injection.md` | `engineering-backend-developer` agent |

@@ -120,7 +120,7 @@ Conclude the approved merge or rebase first, on a clean tree, committing it as g
 Per group, launch a **`standard-worker`** subagent giving it the comments (bodies, paths, lines), the root cause (the row's `root_cause`, or your triage), the approved fix, any resolved decision, the deepest `depth` among the group's rows so none is under-investigated, and an output path `<tmpdir>/group-N/result.md`. Tell it:
 
 - Investigate until you know what this change could break, to the depth given: `light` (the target file is enough), `medium` (callers matter), `deep` (the contract itself is in question).
-- Apply the fix, then run the project's test suite (discovery order in `references/common/testing.md`). On failure, revise the fix; three attempts, then escalate.
+- Apply the fix, then run the project's test suite (found as described under Tests in `rules/common/commit-conventions.md`). On failure, revise the fix; three attempts, then escalate.
 - Give it the failure modes listed in the opening section, plus never skipping a test or marking it as an expected failure.
 - Put a one-line summary first in the output file, details below.
 
