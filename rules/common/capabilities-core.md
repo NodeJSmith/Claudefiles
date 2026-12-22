@@ -28,14 +28,6 @@ Purpose-built scripts in `~/.local/bin/`. **Use these instead of raw shell comma
 | "missing review questions", "REVIEW.md coverage", "modules without review questions" | `check-review-coverage` |
 | "which REVIEW.md applies", "find applicable review questions for this diff" | `find-review-md` |
 | "new spec directory", "next spec number" | `new-spec-dir` |
-| "cancel builds", "cancel pipeline runs", "list ADO builds" | `ado-api builds` |
-| "build logs", "CI logs", "why did the build fail" | `ado-api logs` |
-| "create ADO PR", "list ADO PRs", "show ADO PR" | `ado-api pr` |
-| "approve ADO builds", "list pending approvals" | `ado-api builds approve` |
-| "build step timeline", "which step failed in this build", "list build run steps" | `ado-api builds steps` |
-| "wait for the build", "is the ADO build done", "poll until the pipeline finishes" | `ado-api builds wait` |
-
-<!-- # EXTERNAL: ado-api (installed per machine, not shipped from this repo) -->
 
 ### GitHub tool reference
 

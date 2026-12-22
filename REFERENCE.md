@@ -104,7 +104,7 @@ Coding guidelines in `rules/common/` that load automatically and shape how Claud
 | Code structure & style | `coding-style`, `logging`, `reader-load`, `laziness-protocol`, `redesign-from-first-principles`, `refactoring-discipline`, `model-the-domain` |
 | Languages | `python` |
 | Git workflow | `commit-conventions`, `git-workflow`, `sequence-verifiable-units` |
-| Planning & execution | `decomposition-discipline`, `outcome-oriented-execution`, `autonomous-run-discipline`, `pause-safely`, `exhaust-the-design-space`, `sketch-before-building`, `experience-first`, `build-the-lever`, `encode-lessons-in-structure` |
+| Planning & execution | `decomposition-discipline`, `autonomous-run-discipline`, `sketch-before-building`, `build-the-lever`, `encode-lessons-in-structure` |
 | Verification & debugging | `verification`, `debugging-discipline`, `performance-discipline`, `pre-existing-verification` |
 | Authoring | `eval-discipline`, `writing-discipline` |
 | Environment & tooling | `bash-tools`, `command-output` |
