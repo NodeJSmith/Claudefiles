@@ -142,4 +142,4 @@ Then post each draft with the platform command from the table (`--body-file`, to
 - **Write to databases or external services.** Checks that need a write are handed to the user.
 - **Review your own PR.** Use `/mine-review`.
 - **Deep codebase audit.** Use `/mine-audit`.
-- **Exhaustive style sweep.** Use `/mine-clean-code`.
+- **Exhaustive style sweep.** Ask `/mine-clean-code` for a nitpick.

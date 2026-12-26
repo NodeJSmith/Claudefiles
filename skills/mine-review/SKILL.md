@@ -53,5 +53,5 @@ When fixing, edit directly, highest severity first, then re-read what you change
 ## What This Skill Does NOT Do
 
 - **Deep codebase audit** — use `/mine-audit`
-- **Exhaustive style sweep** — use `/mine-clean-code`
+- **Exhaustive style sweep** — ask `/mine-clean-code` for a nitpick
 - **Fix without asking** — it diagnoses, then asks what to fix
