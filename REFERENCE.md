@@ -12,7 +12,7 @@ Full component tables for Claudefiles. For context on what each component type d
 | `mine-audit` | Systematic codebase health audit — surfaces aging code, brittle designs, missing tests, and accumulated debt, ranked by impact |
 | `mine-brainstorm` | Open-ended idea generation with four parallel thinkers — divergent ideas scored on all criteria and ranked by constraint-weighted average, with handoff to research or planning |
 | `mine-challenge` | Adversarial review using 3 generic + up to 2 domain-specialist critics — assumes the target is wrong, finds out why, argues for better. Applies clear fixes in one batch that shows each edit first, and asks only the findings whose answer changes what the target does; reduces to 2 critics on re-challenges. Works on code, specs, designs, briefs, skill files, docs |
-| `mine-clean-code` | Stylistic quality review — dispatches llm-checker, lazy-checker, and nitpicker in parallel; flags LLM-bias patterns, deferred debt, and hyper-critical style issues |
+| `mine-clean-code` | Stylistic quality review — dispatches llm-checker and lazy-checker in parallel to flag LLM-bias patterns and deferred debt; adds nitpicker for cleanup runs on existing files or when asked for a nitpick |
 | `mine-commit-push` | Commit and push changes to the current branch |
 | `mine-create-issue` | Codebase-aware issue creation — investigates the code to produce well-structured issues with acceptance criteria and affected areas for automated triage |
 | `mine-create-pr` | Review branch changes and create a PR on GitHub or Azure DevOps |
@@ -65,7 +65,7 @@ Conversation memory (recall, resume) now ships as the external
 | `instruction-quality-reviewer` | Instruction quality reviewer — checks skill files, rules, and agent prompts for goal-first structure, prescriptive steps, and text worth cutting |
 | `integration-reviewer` | Codebase integration reviewer — duplication, misplacement, convention drift, orphaned code, design violations |
 | `issue-refiner` | Enrich issues with acceptance criteria, edge cases, technical considerations, and NFRs |
-| `lazy-checker` | Deferred-debt reviewer — flags lazy code patterns, deferred decisions, and shortcuts that accumulate into real debt |
+| `lazy-checker` | Deferred-debt reviewer — flags shortcuts that accumulate into real debt, unfinished cleanup, and leftovers from edits |
 | `light-worker` | Lightweight generic worker (haiku) for triage, batch classification, and other high-volume, low-complexity dispatches — the caller supplies the full task methodology in its prompt |
 | `llm-checker` | LLM-bias reviewer — detects training-bias patterns and code smells introduced by LLM-generated code |
 | `nitpicker` | Hyper-critical style reviewer — flags magic numbers, scattered constants, nested ternaries, dead code, and naming inconsistencies with no severity filter |

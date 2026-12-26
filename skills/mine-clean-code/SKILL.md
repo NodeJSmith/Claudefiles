@@ -1,12 +1,12 @@
 ---
 name: mine-clean-code
-description: "Use when the user says: \"clean code check\", \"style review\", \"LLM smell check\", \"code hygiene\", \"nitpick this\", \"style check\", \"find style sins\", \"nitpicker review\", \"anal retentive review\", \"exhaustive style review\", \"no-filter style report\". Dispatches three parallel stylistic checkers — llm-checker (training-bias patterns), lazy-checker (deferred debt), and nitpicker (style hygiene) — and consolidates findings into a report organized by checker with a Summary section."
+description: "Use when the user says: \"clean code check\", \"style review\", \"LLM smell check\", \"code hygiene\", \"nitpick this\", \"style check\", \"find style sins\", \"nitpicker review\", \"anal retentive review\", \"exhaustive style review\", \"no-filter style report\". Dispatches llm-checker (training-bias patterns) and lazy-checker (deferred debt) in parallel, and adds nitpicker (style hygiene) for cleanup runs or when asked for a nitpick. Consolidates findings into one report organized by checker."
 user-invocable: true
 ---
 
 # Clean Code Review
 
-Surface the stylistic debt a correctness review won't: LLM training-bias patterns, deferred-debt shortcuts, and style hygiene, each from its own checker. Not a correctness review; use `/mine-review` for that.
+Surface the stylistic debt a correctness review won't: LLM training-bias patterns and deferred-debt shortcuts, plus style hygiene on cleanup runs, each from its own checker. Not a correctness review; use `/mine-review` for that.
 
 Done looks like: one report organized by checker, each finding with its proposed fix, tagged by whether this diff caused it, and the user's chosen outcome carried out (fixes applied, the out-of-scope remainder filed as a single follow-up issue, or noted and left).
 
@@ -24,15 +24,20 @@ Read and follow `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/mine-review/scope-detect
 
 ## Dispatch
 
-Dispatch all three checkers in one message. Each carries its own checklist and output format, so give it the scope line only:
+Which checkers run depends on what the run is for:
+
+- **Checking a change:** `llm-checker` and `lazy-checker`. This is a bare or general request in diff mode, including when another skill runs this as a gate. `nitpicker` reports every instance with no filter, mostly on lines the change didn't touch, so here it buries the findings worth fixing.
+- **Cleaning up code, or looking for style problems specifically:** all three. This is any path-mode run, a request to clean up a file or directory even if the branch has touched it, or a request for style hygiene or every last nitpick.
+
+Dispatch them in one message. Each carries its own checklist and output format, so give it the scope line only:
 
 - `subagent_type: "llm-checker"` — `Review for LLM training-bias patterns. <scope line>`
-- `subagent_type: "lazy-checker"` — `Review for deferred-debt patterns. <scope line>`
+- `subagent_type: "lazy-checker"` — `Review for deferred debt and leftovers. <scope line>`
 - `subagent_type: "nitpicker"` — `Review for style and hygiene issues. <scope line>`
 
 Scope line: in diff mode `Run: <diff command>. Read each changed file in full.`; in path mode `Review these existing files (not a diff): <file list>`.
 
-Above ~30 files, split the files into balanced batches of ~30 and dispatch all three checkers on every batch (3×K dispatches). Each file lands in exactly one batch but must get all three lenses, so batch the files, never the checkers. Batched diff-mode scope line: `Files in this batch: <file list>. Read each file in full.` Merge each checker's findings across batches before consolidating.
+Above ~30 files, split the files into balanced batches of ~30 and dispatch every checker in the run on every batch. Each file lands in exactly one batch but must get every lens, so batch the files, never the checkers. Batched diff-mode scope line: `Files in this batch: <file list>. Run: <base diff command> -- <file list>. Read each file in full.` (`<base diff command>` is the diff command without any path suffix). The checkers need the diff to say which problems it caused. Merge each checker's findings across batches before consolidating.
 
 ## Consolidate and present
 
@@ -42,7 +47,7 @@ When two checkers flag the same file:line, keep both in their own sections and n
 
 **In scope or out (diff mode only).** The checkers read whole files, so findings can land on code this diff never touched, and the user needs to know which problems are theirs to fix now. Tag each finding `(in scope)` when its line falls in a hunk the diff changed, or when the finding's own text attributes it to a change made elsewhere in this diff (a helper newly dead because the diff removed its last caller); otherwise `(out of scope)`. Take that causal link from what the finding itself says, not from your own inference, so tags stay checkable. Get changed ranges from the `+c,d` side of `@@` headers in `<base diff command> -U0 -- <file>`, where `<base diff command>` is `git diff <base>...HEAD` or `git diff HEAD` without any path suffix: git honors only the first `--` as the pathspec separator, so an existing `-- <paths>` suffix would turn this one into a second, non-matching pathspec and silently give 3-line-context hunks. Path mode has no PR to be in or out of, so skip tagging and treat everything as in scope.
 
-Report under `## Clean Code Review: [branch name or target path]`: the scope (files and line counts), a table with one row per checker (`LLM Patterns` CLEAN / SMELLS (N), `Lazy/Debt` CLEAN / DEBT (N), `Nitpick` CLEAN / FINDINGS (N)) and a total, the likely-invalid count, and in diff mode `N in scope · M out of scope`. Then one section per checker, each finding with its scope tag and the specific proposed edit, because the user decides from seeing the problem and the fix.
+Report under `## Clean Code Review: [branch name or target path]`: the scope (files and line counts), a table with one row per checker that ran (`LLM Patterns` CLEAN / SMELLS (N), `Lazy/Debt` CLEAN / DEBT (N), `Nitpick` CLEAN / FINDINGS (N)) and a total, the likely-invalid count, and in diff mode `N in scope · M out of scope`. Then one section per checker, each finding with its scope tag and the specific proposed edit, because the user decides from seeing the problem and the fix.
 
 ## Next steps
 
