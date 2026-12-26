@@ -19,6 +19,9 @@ keyed to the stable main-clone repo root rather than the current worktree.
 Prints the MEMORY.md path to stdout, plus a note on stderr when the file
 doesn't exist yet.
 
+With AGENT_MEMORY_DIR set, prints that folder's <agent-name>/MEMORY.md instead
+and creates nothing: the caller is lending notes that can only be read.
+
 Examples:
   resolve-agent-memory-path code-reviewer
   resolve-agent-memory-path integration-reviewer
@@ -29,6 +32,19 @@ EOF
 set -euo pipefail
 
 agent_name="${1:?usage: resolve-agent-memory-path <agent-name>}"
+
+# A caller that sets AGENT_MEMORY_DIR (a sandboxed session working in a clone of its own) is lending
+# another clone's notes to read. They're read-only there, so nothing is created.
+if [[ -n "${AGENT_MEMORY_DIR:-}" ]]; then
+  memory_file="$AGENT_MEMORY_DIR/$agent_name/MEMORY.md"
+  printf '%s\n' "$memory_file"
+  if [[ -f "$memory_file" ]]; then
+    echo "These notes are read-only here: use them, save nothing." >&2
+  else
+    echo "No MEMORY.md here: skip the Read, and save nothing." >&2
+  fi
+  exit 0
+fi
 
 common_dir=$(git rev-parse --git-common-dir 2> /dev/null || true)
 if [[ -n "$common_dir" ]]; then
