@@ -1,10 +1,10 @@
 # Project Context
 
-Projects can declare structured metadata in their CLAUDE.md frontmatter that calibrates how agents assess the work. Currently wired into `mine-challenge` critic dispatch and the sketch-or-inline routing in `sketch-before-building.md`; other skills and reviewers inherit the values via CLAUDE.md context. Without this metadata, agents default to enterprise-grade advice — suggesting RBAC for a personal CLI tool, rate limiting for a self-hosted single-user app, horizontal scaling for a hobby project.
+Projects can declare structured metadata in their CLAUDE.md frontmatter that calibrates how agents assess the work. Currently wired into `mine-challenge` critic dispatch, the sketch-or-inline routing in `sketch-before-building.md`, and auto-merge in `mine-create-pr`; other skills and reviewers inherit the values via CLAUDE.md context. Without this metadata, agents default to enterprise-grade advice — suggesting RBAC for a personal CLI tool, rate limiting for a self-hosted single-user app, horizontal scaling for a hobby project.
 
 ## Format
 
-Three fields in CLAUDE.md YAML frontmatter, plus two optional ones (`peers` and `accepted-risks`, below):
+Three fields in CLAUDE.md YAML frontmatter, plus three optional ones (`peers`, `accepted-risks` and `auto-merge`, below):
 
 ```yaml
 ---
@@ -49,6 +49,14 @@ accepted-risks:
 ```
 
 **accepted-risks** lists specific risks the project has decided to live with. Each entry names one failure, not a category. When one comes up, mention it in a sentence and don't guard against it; reviewers' findings about it are noted but aren't blocking, unless they're security findings or bugs the change introduced (item 4 below). Specific statements move agent behavior more than a general stance like `audience: personal tool`. Only the user adds entries: when you've dismissed the same risk twice, suggest one.
+
+### Optional: auto-merge
+
+```yaml
+auto-merge: squash
+```
+
+**auto-merge** says whether a new GitHub PR in this repo is queued to merge by itself once review bots have finished and its required checks pass. The value is the merge method (`squash`, `merge` or `rebase`), or `off` for a repo where a person merges. `mine-create-pr` reads it, and asks once and records the answer when it's missing.
 
 ## How to Use It
 
