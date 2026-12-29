@@ -13,8 +13,7 @@
 # permissionDecision, which changes the question text without touching the
 # permission flow. The answer comes back keyed on the rewritten question.
 #
-# Sidecar reading is shared with context-tier.sh and bin/context-pct via
-# lib/context-sidecar.sh.
+# Sidecar reading is shared with bin/context-pct via lib/context-sidecar.sh.
 #
 # Guard clauses exit 0 with no output, which leaves the tool input untouched.
 

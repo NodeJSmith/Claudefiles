@@ -5,15 +5,16 @@
 # session ID and context percentage, writes them to a per-session sidecar
 # file, then passes the payload through to an optional downstream command.
 #
-# The sidecar file is read by the context-tier.sh PreToolUse hook to inject
-# behavioral guidance based on context usage tiers.
+# The sidecar file lets hooks and scripts, which don't get the statusLine
+# payload, see how full a session's context is.
 #
 # A single sidecar file is written (atomically, best-effort):
 #   /tmp/claude-context-<sid>.meta — key=value file with:
 #                                      pct=<int>
 #                                      cwd=<path>
 #                                      model=<model-id>
-#                                    pct read by the context-tier.sh hook;
+#                                    pct read by context-prefix.sh, bin/context-pct
+#                                    and Dotfiles' reset-nudge.sh;
 #                                    cwd read by child-context-check to join on worktree path;
 #                                    model read by Dotfiles' reset-nudge.sh
 #
@@ -70,9 +71,8 @@ if command -v jq > /dev/null 2>&1 && [ -n "$payload" ]; then
     _tokens=$((${_inp:-0} + ${_cc:-0} + ${_cr:-0}))
     _pct=$((_tokens * 100 / _sz))
 
-    # Write the .meta sidecar — pct read by context-tier.sh, cwd read by
-    # child-context-check (worktree path join), model read by Dotfiles'
-    # reset-nudge.sh. Best-effort: never let a failure affect downstream rendering.
+    # Write the .meta sidecar (the header lists who reads each
+    # field). Best-effort: never let a failure affect downstream rendering.
     _meta_target="/tmp/claude-context-${_sid}.meta"
     _meta_tmp="${_meta_target}.tmp"
     printf 'pct=%d\ncwd=%s\nmodel=%s\n' "$_pct" "${_cwd:-}" "${_model:-}" > "$_meta_tmp" 2> /dev/null &&
