@@ -8,8 +8,8 @@
 #
 # Tiers:
 #   low      (<25%)  — reassurance: continue working normally
-#   low-mid  (25-39%) — reassurance refresh (original low message has faded)
-#   moderate (40-59%) — prefer subagents for large reads
+#   low-mid  (25-29%) — reassurance refresh (original low message has faded)
+#   moderate (30-59%) — prefer subagents for large reads
 #   high     (60-79%) — finish current task, delegate exploratory work
 #   critical (80%+)   — compaction imminent, checkpoint or finish
 #
@@ -46,7 +46,7 @@ percent="$(context_sidecar_pct "$session_id")"
 if [ "$percent" -lt 25 ]; then
   tier="low"
   message="Context: low usage (${percent}%). Continue working normally."
-elif [ "$percent" -lt 40 ]; then
+elif [ "$percent" -lt 30 ]; then
   tier="low-mid"
   message="Context: low usage (${percent}%). Plenty of room — continue working normally."
 elif [ "$percent" -lt 60 ]; then

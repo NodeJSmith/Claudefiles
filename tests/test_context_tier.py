@@ -168,7 +168,7 @@ class TestContextTierTransitionEmits:
     def test_context_tier_low_to_low_mid(self):
         sid = _context_tier_session_id("low_lowmid")
         try:
-            _write_sidecar(sid, "30")
+            _write_sidecar(sid, "29")
             _write_tier(sid, "low")
 
             result = _run_context_tier(sid)
@@ -182,13 +182,13 @@ class TestContextTierTransitionEmits:
     def test_context_tier_low_mid_to_moderate(self):
         sid = _context_tier_session_id("lowmid_mod")
         try:
-            _write_sidecar(sid, "45")
+            _write_sidecar(sid, "30")
             _write_tier(sid, "low-mid")
 
             result = _run_context_tier(sid)
 
             assert result.returncode == 0
-            assert "moderate usage (45%)" in result.stdout
+            assert "moderate usage (30%)" in result.stdout
             assert _read_tier(sid) == "moderate"
         finally:
             _cleanup_context_tier(sid)
@@ -232,7 +232,7 @@ class TestContextTierTransitionEmits:
             assert _read_tier(sid) == "low"
 
             # low → low-mid
-            _write_sidecar(sid, "30")
+            _write_sidecar(sid, "29")
             result = _run_context_tier(sid)
             assert "Plenty of room" in result.stdout
             assert _read_tier(sid) == "low-mid"
