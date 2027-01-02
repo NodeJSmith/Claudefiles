@@ -46,7 +46,7 @@ Never hardcode `~/.claude` (or `$HOME/.claude`) anywhere — always resolve thro
 
 ## Temp File Convention
 
-Skills and agents that write temp files create a per-run directory with `mktemp -d <scratchpad>/<skill-name>-XXXXXX` and use fixed filenames inside it (e.g., `<dir>/message.md`). `<scratchpad>` is the harness's scratchpad directory (see `rules/common/command-output.md`).
+Skills and agents that write temp files create a per-run directory with `mktemp -d <scratchpad>/<skill-name>-XXXXXX` and use fixed filenames inside it (e.g., `<dir>/message.md`). `<scratchpad>` is the harness's scratchpad directory (see `rules/common/bash-tools.md`).
 
 **Do NOT use `$CLAUDE_SESSION_ID`** — it doesn't propagate to subagents or Bash tool calls.
 

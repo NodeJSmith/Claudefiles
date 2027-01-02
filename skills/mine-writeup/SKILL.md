@@ -34,7 +34,7 @@ The outline needs only the sections this reader needs, and you say which you dro
 - **Situation** only if the reader lacks context; **real scope** if the work is bigger than expected (what must be done, by whom, in what order, showing what gates what, no hour or week estimates unless asked); **risks** only the few that could change the shape of the work, each with what could go wrong, why it matters, and what to do.
 - **Appendix pointer** (always): one line to the full source material.
 
-The tests that decide what survives (duplicated from `rules/common/writing-discipline.md` by design, since this skill must be self-contained; if you change them here, update that file too):
+The tests that decide what survives:
 
 - **So What test.** Does this finding change a decision the reader needs to make? If not, it belongs in the source material, not the writeup.
 - **Forwarding test.** If the reader forwards this to someone with less context, will it still make sense? If a section requires the reader to explain it, rewrite or cut.

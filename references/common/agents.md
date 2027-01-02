@@ -92,6 +92,6 @@ Each agent gets its own git worktree — private HEAD, private index, private wo
 - A single executor running alone — no contention
 - Sequential executors (one finishes before the next starts)
 
-**Before parallelizing executors**, check file domain overlap — scan affected files per issue (grep/glob for relevant symbols) rather than relying on file counts alone. If two tasks modify the same files, they'll conflict at merge time even with isolation — serialize them instead, or accept the merge cost. The decomposition questions in `decomposition-discipline.md` (especially Q2: independent workstreams and Q3: shared mutable state) apply here.
+**Before parallelizing executors**, check file domain overlap — scan affected files per issue (grep/glob for relevant symbols) rather than relying on file counts alone. If two tasks modify the same files, they'll conflict at merge time even with isolation — serialize them instead, or accept the merge cost.
 
 **Practical cap:** 3-5 parallel executor agents — the constraint is review burden, not throughput. Each parallel task adds one branch to review and one merge. Single-file trivial patches can go higher; large cross-cutting changes should stay at 2-3.

@@ -123,7 +123,7 @@ options:
   - label: "Never ask again"
     description: "Permanently suppress this prompt for this project"
 
-If "Yes": read rules/common/project-context.md for the axis definitions. For each axis (audience, developers, data-sensitivity), present the options from that file using AskUserQuestion — one question per axis, with header/labels/descriptions matching the documented values. Write the user's chosen values into CLAUDE.md frontmatter using the canonical slug form from project-context.md. If the user picks "Other" for any field, use their custom text as-is.
+If "Yes": read references/common/project-context.md under the Claude config directory for the axis definitions. For each axis (audience, developers, data-sensitivity), present the options from that file using AskUserQuestion — one question per axis, with header/labels/descriptions matching the documented values. Write the user's chosen values into CLAUDE.md frontmatter using the canonical slug form from project-context.md. If the user picks "Other" for any field, use their custom text as-is.
 
 Then delete the state file at $state_file unless it contains "status": "suppressed".
 

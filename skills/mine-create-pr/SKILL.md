@@ -28,7 +28,7 @@ Then gather what you need: current branch, `git-default-branch`, the remote URL,
 
 ## Draft PR Body
 
-Follow `git-workflow.md` (PR Description Content): the body answers what changed and why, as the shipped state, in terms a reviewer who never saw this session can use. You hold the whole session, including abandoned approaches, so draft from the full branch diff and commit log (all commits, not just the latest), reading modified files where the diff isn't enough.
+Read `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/pr-descriptions.md` and follow it: the body answers what changed and why, as the shipped state, in terms a reviewer who never saw this session can use. You hold the whole session, including abandoned approaches, so draft from the full branch diff and commit log (all commits, not just the latest), reading modified files where the diff isn't enough.
 
 **Title:** under 70 characters. If the repo uses conventional-commit prefixes on PR titles, the title must start with one (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`): squash-merge repos use the title as the changelog entry, and a missing prefix breaks generation or silently drops it. Do recent merged PRs mostly use them (`gh pr list --state merged --limit 8 --json title` / `ado-api pr list --status completed --top 8`)? If the sample is thin or mixed, `release-please-config.json`, commitlint config, or commit-convention rules in the repo's `.claude/` confirm it. With no signal, use a plain title.
 
@@ -51,7 +51,7 @@ Make a directory with `mktemp -d <scratchpad>/mine-create-pr-XXXXXX` and write t
 
 ### Auto-merge (GitHub only)
 
-Whether a PR should merge by itself once it's green is the repo's standing choice, kept as `auto-merge` in its CLAUDE.md frontmatter (`rules/common/project-context.md`). Leave the PR alone when it's a draft, when the user said not to merge it, or when the value is `off`.
+Whether a PR should merge by itself once it's green is the repo's standing choice, kept as `auto-merge` in its CLAUDE.md frontmatter (`${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/project-context.md`). Leave the PR alone when it's a draft, when the user said not to merge it, or when the value is `off`.
 
 - **A merge method:** queue it with `gh pr merge <pr> --auto --<method>`, but only after any review bot that reviews this repo has finished on the PR's current head (CodeRabbit posts a `CodeRabbit` check, passed or skipped) and its findings are dealt with. If it skipped because automatic reviews are off for the repo, request one (`@coderabbitai review` as a PR comment) when the change is worth a second reviewer, and wait for that. GitHub waits only for required checks, and merges at once when there are none, so queuing earlier can merge the PR before the review arrives. If the bot's check never appears, leave the PR unqueued and say so. Also say so if the repo doesn't allow auto-merge (`gh api repos/{owner}/{repo} --jq .allow_auto_merge`).
 - **No value:** in a repo with other developers, leave the PR alone. Otherwise ask once whether PRs here should queue themselves, and record the answer in the frontmatter, `off` included. Commit and push that line to this PR's branch before waiting on reviewers, since it changes the head. With no CLAUDE.md, act on the answer and say it wasn't recorded.

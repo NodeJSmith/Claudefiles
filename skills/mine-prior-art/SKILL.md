@@ -28,7 +28,7 @@ The convergence gates in `/mine-challenge` (`findings-protocol.md`) and `/mine-a
 
 ## Research
 
-Check the project's CLAUDE.md frontmatter for a `peers` field (see `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/common/project-context.md`); those are the comparable projects to search first.
+Check the project's CLAUDE.md frontmatter for a `peers` field (see `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/project-context.md`); those are the comparable projects to search first.
 
 Make a temp directory with `mktemp -d <scratchpad>/mine-prior-art-XXXXXX` (keep the exact path) and launch two `standard-worker` subagents in parallel.
 

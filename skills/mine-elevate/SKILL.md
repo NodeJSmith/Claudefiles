@@ -38,4 +38,4 @@ Subagents read code with Read, Grep, Glob, and `git`; they don't write or run an
 
 Ask what to do with the candidates, even when the judge rates every one weak, since worth is the user's call. Build the menu from the candidates and name them in the descriptions. The outcomes are: implement some (recommend when Friction candidates are cheap and independently landable), file as issues via `/mine-create-issue` (when the strong ones are Latent or Maximalist and need design first), or note and move on (recommend when every candidate is weak or its case against dominates; this wins over the others).
 
-Implementing a candidate is a refactor or feature change: pin behavior first per `refactoring-discipline.md` (confirm test coverage or write a characterization test, apply the minimal move, run the suite). After changes, say: "Run `/mine-review` before committing."
+Implementing a candidate is a refactor or feature change: pin behavior first (confirm test coverage or write a characterization test, apply the minimal move, run the suite). After changes, say: "Run `/mine-review` before committing."

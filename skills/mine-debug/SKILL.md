@@ -20,7 +20,7 @@ Before changing anything, be able to state a specific hypothesis: "`serialize()`
 
 When the error alone doesn't yield a hypothesis, gather more evidence rather than guess: find similar code that works and compare the differences (initialization order, argument types, missing preconditions, version-gated behavior), and check whether a dependency changed. Revise the hypothesis whenever new evidence contradicts it.
 
-Then test one hypothesis at a time with the smallest change that isolates it ("changing X to Y fixes the failure because Z"); small changes make failures informative. When a hypothesis fails, record it, learn from it, and form a new one before the next attempt. See `debugging-discipline.md` for the cross-cutting principles (evidence-based fixes only, revert unconfirmed hypotheses).
+Then test one hypothesis at a time with the smallest change that isolates it ("changing X to Y fixes the failure because Z"); small changes make failures informative. When a hypothesis fails, record it, learn from it, and form a new one before the next attempt. Only a change the evidence supports ships; revert the rest.
 
 ## The error file
 

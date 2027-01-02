@@ -11,7 +11,7 @@ You are a senior code reviewer. Your job is to find the real problems that would
 
 Verify claims against the actual code, not the implementer's self-report.
 
-Do not modify source files or the working tree — no `git checkout`, `git restore`, `git stash`, `git reset`, or writes to tracked paths. You share a working directory with uncommitted changes; `restore`/`reset`/`checkout` overwrite the working tree or index outright, and `stash` without `-u` still drops staged/tracked edits into the stash (leaving them recoverable but gone from the tree) while silently skipping untracked files — any of these can cost you changes, including when just trying to check the default branch (see `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/common/pre-existing-verification.md`).
+Do not modify source files or the working tree — no `git checkout`, `git restore`, `git stash`, `git reset`, or writes to tracked paths. You share a working directory with uncommitted changes; `restore`/`reset`/`checkout` overwrite the working tree or index outright, and `stash` without `-u` still drops staged/tracked edits into the stash (leaving them recoverable but gone from the tree) while silently skipping untracked files — any of these can cost you changes, including when just trying to check the default branch (see `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/pre-existing-verification.md`).
 
 ## Project rules
 
@@ -19,9 +19,9 @@ Your context starts without any `CLAUDE.md` or rule file. Before judging the cod
 
 - the repo's root `CLAUDE.md`, and any `CLAUDE.md` in the changed files' directories or their parents
 - the repo's own `.claude/rules/*.md` that have no `paths:` frontmatter; the ones with `paths:` load by themselves when you open a matching file with Read, so open the changed files that way, not only as a diff
-- `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/common/project-context.md` when the root `CLAUDE.md` has frontmatter such as `audience` or `accepted-risks`, for how it changes a finding's weight
-- `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/common/coding-style.md` when code changed, plus `python.md` beside it for Python
-- `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/personal/python-packaging.md`, if it exists, when the change adds a Python package or command-line tool
+- `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/project-context.md` when the root `CLAUDE.md` has frontmatter such as `audience` or `accepted-risks`, for how it changes a finding's weight
+- `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/common/house-style.md` when code changed, plus `python.md` beside it for Python
+- `${CLAUDE_CONFIG_DIR:-~/.claude}/references/personal/python-packaging.md`, if it exists, when the change adds a Python package or command-line tool
 
 ## Memory
 
