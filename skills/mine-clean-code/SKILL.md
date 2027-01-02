@@ -65,7 +65,7 @@ Edit directly; ask only about judgment calls. After fixes: "Fixes complete — r
 
 ## Filing out-of-scope findings
 
-File one issue for all of them, never one per finding, titled `Clean code follow-ups: <branch name>`. Group the body by checker, each finding as `- **file:line** — <description> → <proposed fix>`. Write the body to `<tmpdir>/issue-body.md` (`mktemp -d <scratchpad>/mine-clean-code-XXXXXX`) and pass it by the tracker's `--body-file`/`--description-file` flag or stdin, never as a shell argument (see `git-workflow.md`, Issue Creation Conventions, for labels and milestone). Report the issue URL.
+File one issue for all of them, never one per finding, titled `Clean code follow-ups: <branch name>`. Group the body by checker, each finding as `- **file:line** — <description> → <proposed fix>`. Write the body to `<tmpdir>/issue-body.md` (`mktemp -d <scratchpad>/mine-clean-code-XXXXXX`) and pass it by the tracker's `--body-file`/`--description-file` flag or stdin, never as a shell argument (see `${CLAUDE_CONFIG_DIR:-~/.claude}/references/common/issue-creation.md` for labels and milestone). Report the issue URL.
 
 ## What This Skill Does NOT Do
 

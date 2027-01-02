@@ -6,7 +6,11 @@
 |----------------------|------|
 | Frontend components, CSS, UI | `frontend.md` |
 | Backend services, async code, retries | `reliability.md`, `dependency-injection.md` |
-| Prose: PR descriptions, docs, skills, rules | `writing-quality.md` |
+| Prose: docs, skills, rules | `writing-quality.md` |
+| A PR description | `pr-descriptions.md`, `writing-quality.md` |
+| Creating an issue | `issue-creation.md` |
+| Designing or reviewing, to judge how much rigor fits the project's audience and scale; editing the frontmatter of a project's CLAUDE.md | `project-context.md` |
+| Testing how a prompt, rule or skill changes agent behavior | `eval-discipline.md` |
 | Subagent orchestration, parallel executors | `agents.md` |
 | Processing code review findings | `receiving-code-review.md` |
 | Writing rules or skill files | `instruction-quality.md` |

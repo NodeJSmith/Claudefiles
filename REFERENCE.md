@@ -100,14 +100,12 @@ Coding guidelines in `rules/common/` that load automatically and shape how Claud
 
 | Category | Rule files |
 |----------|-----------|
-| Core | `capabilities-core`, `compact-instructions`, `interaction`, `domain-references`, `project-context`, `worktrees` |
-| Code structure & style | `coding-style`, `logging`, `reader-load`, `laziness-protocol`, `redesign-from-first-principles`, `refactoring-discipline`, `model-the-domain` |
+| Core | `capabilities-core`, `compact-instructions`, `interaction`, `domain-references`, `worktrees` |
+| Code and prose style | `house-style` |
 | Languages | `python` |
-| Git workflow | `commit-conventions`, `git-workflow`, `sequence-verifiable-units` |
-| Planning & execution | `decomposition-discipline`, `autonomous-run-discipline`, `sketch-before-building`, `build-the-lever`, `encode-lessons-in-structure` |
-| Verification & debugging | `verification`, `debugging-discipline`, `performance-discipline`, `pre-existing-verification` |
-| Authoring | `eval-discipline`, `writing-discipline` |
-| Environment & tooling | `bash-tools`, `command-output` |
+| Git workflow | `commit-conventions`, `git-workflow` |
+| Planning | `sketch-before-building` |
+| Environment & tooling | `bash-tools` |
 
 ## References
 
@@ -124,8 +122,13 @@ Domain-specific guidance in `references/common/` loaded on demand by skills and 
 | `instruction-quality.md` | `mine-write-skill`, `engineering-technical-writer` agent |
 | `security.md` | `engineering-backend-developer` agent, meta-rule on API/auth work |
 | `review-questions.md` | `mine-create-pr` ("Before opening", coverage "Add"), meta-rule when authoring `REVIEW.md` files |
+| `project-context.md` | Reviewer and checker agents, `mine-challenge`, `mine-sketch`, `mine-create-pr`, `mine-prior-art`, `project-meta-prompt.sh`, meta-rule |
+| `pr-descriptions.md` | `mine-create-pr`, meta-rule when writing a PR description |
+| `issue-creation.md` | `mine-sketch`, `mine-clean-code`, meta-rule when creating an issue |
+| `pre-existing-verification.md` | Reviewer and checker agents, `git-workflow` rule |
+| `eval-discipline.md` | Meta-rule when testing how instructions change agent behavior |
 | `cli-ux.md` | Meta-rule when building user-facing CLI tools |
-| `cli-output.md` | Linked from `cli-ux.md` and the `logging` and `interaction` rules; CLI output formatting |
+| `cli-output.md` | Linked from `cli-ux.md` and the `interaction` rule; CLI output formatting |
 
 ## Hooks
 

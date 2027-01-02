@@ -46,6 +46,6 @@ A prompt fired straight from a script or lookup result, with no point where the 
 
 - **Simple factual rules** (syntax, naming, tool usage): state the rule, maybe a brief why.
 - **Behavioral rules and skills:** the goal, the why, and what done looks like; contract steps where they apply.
-- **Principles** (laziness protocol, reader load): all of the above, plus a generative value.
+- **Principles**: all of the above, plus a generative value.
 
 Less is usually better. Before adding a sentence, ask what the agent would do wrong without it. If you can't name it, leave it out.
